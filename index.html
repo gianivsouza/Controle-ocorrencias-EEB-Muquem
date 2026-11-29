@@ -674,8 +674,12 @@ async function entrarModoTeste(){
   store.sset('oc_teste', '1');
   location.replace(location.pathname);
 }
+function encerrarAdmin(){
+  S.adminToken = null; S.admin = null; store.sset('oc_admin', null);
+  $('#cfg-area').classList.add('oculto'); $('#cfg-trava').classList.remove('oculto'); $('#admin-senha').value = '';
+}
 function sairModoTeste(){
-  store.sset('oc_teste', null); store.sset('oc_teste_dados', null); location.replace(location.pathname);
+  store.sset('oc_teste', null); store.sset('oc_teste_dados', null); store.sset('oc_admin', null); location.replace(location.pathname);
 }
 $('#teste-sair').addEventListener('click', sairModoTeste);
 $('#teste-limpar').addEventListener('click', () => {
@@ -729,6 +733,7 @@ $('#salvos').addEventListener('click', e => {
   const b = e.target.closest('[data-email]'); if (b) fazerLogin(b.dataset.email, b);
 });
 async function entrou(j){
+  encerrarAdmin();
   S.token = j.token; store.set('oc_token', j.token);
   salvos.gravar([{ email:j.user.email, nome:j.user.nome }, ...salvos.ler().filter(x => x.email !== j.user.email)]);
   $('#login-msg').innerHTML='';
@@ -736,6 +741,7 @@ async function entrou(j){
 }
 function sair(silencioso){
   S.token=null; S.user=null; S.registros=[]; S.estudantes=[]; store.set('oc_token', null);
+  encerrarAdmin();
   aplicarEstadoLogin(); renderSalvos(); irPara('entrar'); if(!silencioso) toast('Você saiu.');
 }
 $('#btn-sair').addEventListener('click', () => MODO_TESTE ? sairModoTeste() : sair());
