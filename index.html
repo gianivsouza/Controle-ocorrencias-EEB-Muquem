@@ -111,6 +111,8 @@ a{color:var(--verde)}
 .login{max-width:420px;margin:30px auto}
 .login .painel{padding:26px}
 .login h2{margin-bottom:6px}
+.quem-entra{margin:0 0 12px;font-size:1.05rem}
+.link-btn{background:none;border:0;padding:4px 0;color:var(--verde);text-decoration:underline;cursor:pointer;font-size:.9rem}
 .salvos{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
 .salvos:empty{display:none}
 .salvo{display:flex;align-items:center;border:1.5px solid var(--linha);border-radius:10px;overflow:hidden;background:var(--papel)}
@@ -256,8 +258,8 @@ tr.excl td{opacity:.6}
     <button role="tab" data-aba="registrar" class="so-dentro">Registrar</button>
     <button role="tab" data-aba="pendencias" class="so-dentro">Pendências <span class="contador" id="cont-pend">0</span></button>
     <button role="tab" data-aba="historico" class="so-dentro">Histórico</button>
-    <button role="tab" data-aba="config">Configurações</button>
-    <div class="usuario so-dentro"><span id="nome-usuario"></span><button id="btn-atualizar" title="Buscar dados novos da planilha">Atualizar</button><button id="btn-sair">Sair</button></div>
+    <button role="tab" data-aba="config" class="so-admin oculto">Configurações</button>
+    <div class="usuario so-dentro"><span id="nome-usuario"></span><button id="btn-atualizar" title="Buscar dados novos da planilha">Atualizar</button><button id="btn-minha-senha" title="Trocar a sua senha de acesso">Minha senha</button><button id="btn-sair">Sair</button></div>
   </div>
 </nav>
 
@@ -267,17 +269,38 @@ tr.excl td{opacity:.6}
     <div class="login">
       <div class="painel">
         <h2>Acesso dos servidores</h2>
-        <p class="sub">Entre com o e-mail cadastrado pela coordenação. Depois do primeiro acesso, ele fica salvo neste aparelho.</p>
+        <p class="sub">Entre com o e-mail cadastrado pela coordenação e a sua senha de 6 números. Depois do primeiro acesso, seu nome fica salvo neste aparelho.</p>
         <div id="login-msg"></div>
         <div id="salvos" class="salvos"></div>
         <form id="form-email">
           <div class="campo"><label for="login-email">E-mail</label>
             <input type="email" id="login-email" name="email" autocomplete="username email" list="emails-salvos" required placeholder="nome@exemplo.com"></div>
           <datalist id="emails-salvos"></datalist>
+          <button class="btn" style="width:100%" type="submit">Continuar</button>
+        </form>
+        <form id="form-login-senha" class="oculto" autocomplete="on">
+          <input type="email" class="oculto" id="senha-usuario" autocomplete="username" tabindex="-1" aria-hidden="true">
+          <p class="quem-entra">Olá, <b id="senha-nome"></b></p>
+          <div class="campo"><label for="login-senha">Senha (6 números)</label>
+            <input type="password" id="login-senha" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" required></div>
           <button class="btn" style="width:100%" type="submit">Entrar</button>
+          <div class="linha-btns" style="justify-content:space-between;margin-top:10px">
+            <button type="button" class="link-btn" data-voltar-email>Não é você? Usar outro e-mail</button>
+            <button type="button" class="link-btn" id="btn-esqueci">Esqueci minha senha</button>
+          </div>
+        </form>
+        <form id="form-criar" class="oculto">
+          <input type="email" class="oculto" id="criar-usuario" autocomplete="username" tabindex="-1" aria-hidden="true">
+          <p class="aviso ok" style="margin-bottom:14px">Primeiro acesso, <b id="criar-nome"></b>. Crie a sua senha de <b>6 números</b>. Só você vai saber: ela fica guardada de forma cifrada e nem a coordenação consegue vê-la.</p>
+          <div class="campo"><label for="criar-senha">Nova senha (6 números)</label>
+            <input type="password" id="criar-senha" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required></div>
+          <div class="campo"><label for="criar-senha2">Repita a senha</label>
+            <input type="password" id="criar-senha2" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required></div>
+          <button class="btn" style="width:100%" type="submit">Criar senha e entrar</button>
+          <div style="margin-top:10px"><button type="button" class="link-btn" data-voltar-email>Não é você? Usar outro e-mail</button></div>
         </form>
       </div>
-      <p class="sub" style="text-align:center;margin-top:14px">Primeiro acesso? A coordenação cadastra os servidores em <a href="#" id="link-config">Configurações</a>.</p>
+      <p class="sub" style="text-align:center;margin-top:14px">Primeiro acesso? Peça à coordenação para cadastrar o seu e-mail.</p>
     </div>
   </section>
 
@@ -355,29 +378,17 @@ tr.excl td{opacity:.6}
 
   <!-- ===================== CONFIGURAÇÕES ===================== -->
   <section id="aba-config" class="oculto">
-    <div id="cfg-trava" class="login">
-      <div class="painel">
-        <h2>Configurações</h2>
-        <p class="sub">Área da coordenação. Digite a senha de administração.</p>
-        <div id="cfg-msg"></div>
-        <form id="form-admin">
-          <div class="campo"><label for="admin-senha">Senha</label><input type="password" id="admin-senha" inputmode="numeric" required autocomplete="current-password"></div>
-          <button class="btn" style="width:100%" type="submit">Abrir configurações</button>
-        </form>
-      </div>
+    <div id="cfg-restrito" class="login oculto">
+      <div class="painel"><h2>Configurações</h2><p class="sub" style="margin:0">Área restrita à coordenação.</p></div>
     </div>
 
     <div id="cfg-area" class="oculto">
-      <div class="linha-btns" style="justify-content:space-between;margin-bottom:6px">
-        <h2 style="margin:0">Configurações</h2>
-        <button class="btn sec peq" id="btn-fechar-admin">Fechar configurações</button>
-      </div>
+      <h2 style="margin:0 0 6px">Configurações</h2>
       <div class="subabas" role="tablist">
         <button data-sub="servidores" aria-selected="true">Servidores</button>
         <button data-sub="mensagem">Mensagem e limites</button>
         <button data-sub="estudantes">Estudantes</button>
         <button data-sub="ano">Ano letivo</button>
-        <button data-sub="seguranca">Senha</button>
         <button data-sub="teste">Modo teste</button>
       </div>
 
@@ -399,8 +410,8 @@ tr.excl td{opacity:.6}
             </form>
           </div>
           <div>
-            <p class="sub" style="margin-top:0">Quem tiver <b>Comunica</b> marcado pode gerar a mensagem e marcar como comunicado nas Pendências. Quem tiver <b>Edita/exclui</b> pode alterar ou excluir registros. O nome de quem registrou, editou, comunicou ou excluiu fica no próprio registro e aparece no Histórico.</p>
-            <div class="tabela-box"><table><thead><tr><th>Servidor</th><th>Comunica</th><th>Edita/exclui</th><th>Ativo</th><th></th></tr></thead><tbody id="srv-corpo"></tbody></table></div>
+            <p class="sub" style="margin-top:0">Cada servidor cria a própria senha de 6 números no primeiro acesso; ninguém mais consegue vê-la. Se alguém esquecer, use <b>Redefinir</b>. Quem tiver <b>Comunica</b> marcado pode gerar a mensagem e marcar como comunicado nas Pendências. Quem tiver <b>Edita/exclui</b> pode alterar ou excluir registros. O nome de quem registrou, editou, comunicou ou excluiu fica no próprio registro e aparece no Histórico.</p>
+            <div class="tabela-box"><table><thead><tr><th>Servidor</th><th>Senha</th><th>Comunica</th><th>Edita/exclui</th><th>Ativo</th><th></th></tr></thead><tbody id="srv-corpo"></tbody></table></div>
           </div>
         </div>
       </div>
@@ -481,23 +492,11 @@ tr.excl td{opacity:.6}
           <h3 style="margin-top:0">Modo teste</h3>
           <p>Abre o site com os estudantes e as configurações atuais, mas <b>nada é gravado na planilha</b>. Registros, edições, exclusões, pendências e mensagens ficam só neste navegador.</p>
           <p>Use para treinar a equipe ou experimentar mudanças no texto da mensagem e nos limites. Servidores, estudantes, ano letivo e senha não podem ser alterados no modo teste.</p>
-          <p class="sub">Atalho: abra o endereço do site com <b>?teste</b> no final. A senha das configurações é pedida do mesmo jeito.</p>
+          <p class="sub">Atalho: abra o endereço do site com <b>?teste</b> no final e entre com o seu e-mail e senha. O modo teste é exclusivo da coordenação.</p>
           <button class="btn perigo" id="teste-entrar">Entrar no modo teste</button>
         </div>
       </div>
 
-      <!-- senha -->
-      <div data-subpainel="seguranca" class="oculto">
-        <div class="painel" style="max-width:440px">
-          <h3 style="margin-top:0">Trocar a senha das configurações</h3>
-          <form id="form-senha">
-            <div class="campo"><label for="s-atual">Senha atual</label><input type="password" id="s-atual" required></div>
-            <div class="campo"><label for="s-nova">Nova senha</label><input type="password" id="s-nova" minlength="6" required></div>
-            <div class="campo"><label for="s-nova2">Repita a nova senha</label><input type="password" id="s-nova2" minlength="6" required></div>
-            <button class="btn" type="submit">Trocar senha</button>
-          </form>
-        </div>
-      </div>
     </div>
   </section>
 </main>
@@ -573,13 +572,24 @@ tr.excl td{opacity:.6}
     </form>
   </div>
 </dialog>
+<dialog id="dlg-senha" aria-labelledby="dlg-senha-t">
+  <div class="modal-topo"><div><h3 id="dlg-senha-t">Trocar minha senha</h3><p id="dlg-senha-meta"></p></div><button class="fechar" data-fechar aria-label="Fechar">×</button></div>
+  <div class="modal-corpo">
+    <form id="form-minha-senha">
+      <div class="campo"><label for="ms-atual">Senha atual</label><input type="password" id="ms-atual" inputmode="numeric" maxlength="6" autocomplete="current-password" required></div>
+      <div class="campo"><label for="ms-nova">Nova senha (6 números)</label><input type="password" id="ms-nova" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required></div>
+      <div class="campo"><label for="ms-nova2">Repita a nova senha</label><input type="password" id="ms-nova2" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required></div>
+      <button class="btn" type="submit">Trocar senha</button>
+    </form>
+  </div>
+</dialog>
 <datalist id="lista-turmas"></datalist>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
 'use strict';
 /* ---------------------------------------------------------------- estado */
-const S = { token:null, user:null, config:null, estudantes:[], estById:{}, registros:[], adminToken:null,
+const S = { token:null, user:null, config:null, estudantes:[], estById:{}, registros:[],
   turnoFiltro:'', alunoAtual:null, selecionados:new Set(), ordP:{col:'total',dir:'desc'}, ordH:{col:'quando',dir:'desc'},
   hLimite:200, msgAluno:null, editando:null, admin:null };
 const ICONES = {ATRASO:'⏰',UNIFORME:'👕',CELULAR:'📱',DESRESPEITO:'🗣️',INADEQUADO:'⚠️',CADERNO:'📓',GAZEAR:'🚪'};
@@ -610,14 +620,11 @@ async function api(action, dados={}){
   let r;
   try {
     r = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body: JSON.stringify(Object.assign({action, token:S.token, adminToken:S.adminToken}, dados)) });
+      body: JSON.stringify(Object.assign({action, token:S.token}, dados)) });
   } catch(e){ throw new Error('Sem conexão com a planilha. Verifique a internet e tente de novo.'); }
   const j = await r.json().catch(()=>({ok:false,erro:'Resposta inválida do servidor.'}));
   if (!j.ok){
-    if (j.erro === 'SESSAO'){
-      if (action.startsWith('admin')){ fecharAdmin(); throw new Error('O acesso às configurações expirou. Digite a senha de novo.'); }
-      sair(true); throw new Error('Sua sessão expirou. Entre novamente.');
-    }
+    if (j.erro === 'SESSAO'){ sair(true); throw new Error('Sua sessão expirou. Entre novamente.'); }
     throw new Error(j.erro || 'Erro desconhecido.');
   }
   return j;
@@ -639,6 +646,7 @@ function apiTeste(action, d){
   const D = TESTE.dados(), regs = TESTE.regs(), u = D.user, agora = () => `${hojeBR()} ${new Date().toLocaleTimeString('pt-BR')}`;
   const achar = id => { const r = regs.find(x => x.id === id); if (!r) throw new Error('Registro não encontrado.'); return r; };
   const br = iso => { const [a,m,dd] = iso.split('-'); return `${dd}/${m}/${a}`; };
+  if (action.startsWith('admin') && !u.admin) throw new Error('Acesso restrito à coordenação.');
   if ((action === 'editRecord' || action === 'deleteRecord') && !u.podeEditar)
     throw new Error('Seu usuário não tem permissão para editar ou excluir registros.');
   if (action === 'markNotified' && u.podeComunicar === false)
@@ -696,7 +704,7 @@ async function entrarModoTeste(){
 function usuarioTeste(srv){
   if (!srv) return { nome:'Servidor (teste)', email:'teste', funcao:'', podeEditar:false, podeComunicar:true, ativo:true };
   return { nome:srv.nome + ' (teste)', email:srv.email, funcao:srv.funcao || '', podeEditar:!!srv.podeEditar,
-    podeComunicar:srv.podeComunicar !== false, ativo:true };
+    podeComunicar:srv.podeComunicar !== false, admin:!!srv.admin, ativo:true };
 }
 function permsTexto(x){
   const p = [];
@@ -718,12 +726,18 @@ $('#teste-usuario').addEventListener('change', async e => {
   await carregar();
   toast(`Agora testando como ${srv.nome}${permsTexto(srv) || ' (sem comunicar, editar ou excluir)'}.`);
 });
-function encerrarAdmin(){
-  S.adminToken = null; S.admin = null; store.sset('oc_admin', null);
-  $('#cfg-area').classList.add('oculto'); $('#cfg-trava').classList.remove('oculto'); $('#admin-senha').value = '';
+function encerrarAdmin(){ S.admin = null; $('#cfg-area').classList.add('oculto'); }
+/** Configurações e modo teste: só a coordenação (o Apps Script confere de novo em cada ação). */
+function ehAdmin(){ return !!S.user && S.user.admin === true; }
+/** Veio pelo endereço com ?teste: entra no modo teste se for a coordenação. */
+function checarPedidoTeste(){
+  if (!S.querTeste || !S.user) return false;
+  S.querTeste = false; history.replaceState(null, '', location.pathname);
+  if (ehAdmin()){ entrarModoTeste().catch(e => toast(e.message, true)); return true; }
+  toast('O modo teste é exclusivo da coordenação.', true); return false;
 }
 function sairModoTeste(){
-  store.sset('oc_teste', null); store.sset('oc_teste_dados', null); store.sset('oc_admin', null); location.replace(location.pathname);
+  store.sset('oc_teste', null); store.sset('oc_teste_dados', null); location.replace(location.pathname);
 }
 $('#teste-sair').addEventListener('click', sairModoTeste);
 $('#teste-limpar').addEventListener('click', () => {
@@ -749,10 +763,10 @@ function aplicarEstadoLogin(){
   const dentro = !!S.user;
   $$('.so-dentro').forEach(e => e.classList.toggle('oculto', !dentro));
   $$('.so-fora').forEach(e => e.classList.toggle('oculto', dentro));
+  $$('.so-admin').forEach(e => e.classList.toggle('oculto', !ehAdmin()));
   $('#nome-usuario').textContent = dentro ? S.user.nome : '';
 }
 $$('nav.abas [data-aba]').forEach(b => b.addEventListener('click', () => irPara(b.dataset.aba)));
-$('#link-config').addEventListener('click', e => { e.preventDefault(); irPara('config'); });
 $$('dialog [data-fechar]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
 /* ---------------------------------------------------------------- login */
@@ -767,26 +781,74 @@ function renderSalvos(){
     <button type="button" class="tirar" data-tirar="${esc(x.email)}" title="Esquecer este e-mail neste aparelho" aria-label="Esquecer ${esc(x.email)}">×</button></div>`).join('') : '';
   if (l.length && !$('#login-email').value) $('#login-email').value = l[0].email;
 }
+let emailLogin = '';
+function passoLogin(qual, nome){
+  ['form-email','form-login-senha','form-criar'].forEach(id => $('#'+id).classList.toggle('oculto', id !== qual));
+  $('#salvos').classList.toggle('oculto', qual !== 'form-email');
+  if (qual === 'form-login-senha'){ $('#senha-nome').textContent = nome; $('#senha-usuario').value = emailLogin; $('#login-senha').value = ''; setTimeout(() => $('#login-senha').focus(), 50); }
+  if (qual === 'form-criar'){ $('#criar-nome').textContent = nome; $('#criar-usuario').value = emailLogin; $('#criar-senha').value = $('#criar-senha2').value = ''; setTimeout(() => $('#criar-senha').focus(), 50); }
+}
+/** 1º passo: só o e-mail. O Apps Script responde se é primeiro acesso ou se pede a senha. */
 async function fazerLogin(email, btn){
-  await ocupado(btn, async () => entrou(await api('login', { email: email.trim().toLowerCase() })));
+  emailLogin = String(email).trim().toLowerCase();
+  await ocupado(btn, async () => {
+    const j = await api('login', { email: emailLogin });
+    if (j.criarSenha) return passoLogin('form-criar', j.nome);
+    if (j.pedirSenha) return passoLogin('form-login-senha', j.nome);
+    if (j.token) return entrou(j);
+  });
 }
 $('#form-email').addEventListener('submit', e => { e.preventDefault(); fazerLogin($('#login-email').value, e.submitter || $('#form-email .btn')); });
+$('#form-login-senha').addEventListener('submit', e => {
+  e.preventDefault();
+  const senha = $('#login-senha').value;
+  if (!/^\d{6}$/.test(senha)) return toast('A senha tem 6 números.', true);
+  ocupado(e.submitter || $('#form-login-senha .btn'), async () => {
+    try { await entrou(await api('login', { email: emailLogin, senha })); }
+    catch (err) { $('#login-senha').value = ''; $('#login-senha').focus(); throw err; }
+  });
+});
+$('#form-criar').addEventListener('submit', e => {
+  e.preventDefault();
+  const senha = $('#criar-senha').value, confirmacao = $('#criar-senha2').value;
+  if (!/^\d{6}$/.test(senha)) return toast('A senha deve ter exatamente 6 números.', true);
+  if (senha !== confirmacao) return toast('As duas senhas não conferem.', true);
+  ocupado(e.submitter || $('#form-criar .btn'), async () => { await entrou(await api('criarSenha', { email: emailLogin, senha, confirmacao })); toast('Senha criada. Bem-vindo(a)!'); });
+});
+$$('[data-voltar-email]').forEach(b => b.addEventListener('click', () => { passoLogin('form-email'); $('#login-email').focus(); }));
+$('#btn-esqueci').addEventListener('click', () =>
+  alert('Peça à coordenação para redefinir a sua senha (Configurações › Servidores › Redefinir senha).\n\nDepois disso, entre de novo com o seu e-mail e crie uma senha nova.'));
 $('#salvos').addEventListener('click', e => {
   const t = e.target.closest('[data-tirar]');
   if (t){ salvos.gravar(salvos.ler().filter(x => x.email !== t.dataset.tirar)); $('#login-email').value = ''; renderSalvos(); return; }
   const b = e.target.closest('[data-email]'); if (b) fazerLogin(b.dataset.email, b);
 });
+$('#btn-minha-senha').addEventListener('click', () => {
+  $('#form-minha-senha').reset(); $('#dlg-senha-meta').textContent = S.user ? `${S.user.nome} · ${S.user.email}` : '';
+  $('#dlg-senha').showModal(); setTimeout(() => $('#ms-atual').focus(), 50);
+});
+$('#form-minha-senha').addEventListener('submit', e => {
+  e.preventDefault();
+  const nova = $('#ms-nova').value, confirmacao = $('#ms-nova2').value;
+  if (!/^\d{6}$/.test(nova)) return toast('A nova senha deve ter exatamente 6 números.', true);
+  if (nova !== confirmacao) return toast('As duas senhas novas não conferem.', true);
+  ocupado(e.submitter || $('#form-minha-senha .btn'), async () => {
+    const j = await api('trocarSenha', { atual:$('#ms-atual').value, nova, confirmacao });
+    S.token = j.token; store.set('oc_token', j.token);
+    $('#dlg-senha').close(); toast('Senha trocada.');
+  });
+});
 async function entrou(j){
   encerrarAdmin();
   S.token = j.token; store.set('oc_token', j.token);
   salvos.gravar([{ email:j.user.email, nome:j.user.nome }, ...salvos.ler().filter(x => x.email !== j.user.email)]);
-  $('#login-msg').innerHTML='';
-  await carregar(); irPara('registrar');
+  $('#login-msg').innerHTML=''; passoLogin('form-email');
+  await carregar(); if (checarPedidoTeste()) return; irPara('registrar');
 }
 function sair(silencioso){
   S.token=null; S.user=null; S.registros=[]; S.estudantes=[]; store.set('oc_token', null);
   encerrarAdmin();
-  aplicarEstadoLogin(); renderSalvos(); irPara('entrar'); if(!silencioso) toast('Você saiu.');
+  aplicarEstadoLogin(); passoLogin('form-email'); renderSalvos(); irPara('entrar'); if(!silencioso) toast('Você saiu.');
 }
 $('#btn-sair').addEventListener('click', () => MODO_TESTE ? sairModoTeste() : sair());
 $('#btn-atualizar').addEventListener('click', e => ocupado(e.currentTarget, async () => { await carregar(); toast('Dados atualizados.'); }));
@@ -1128,27 +1190,16 @@ $('#h-csv').addEventListener('click', () => {
 
 /* ---------------------------------------------------------------- configurações */
 function mostrarConfig(){
-  if (S.adminToken && S.admin){ $('#cfg-trava').classList.add('oculto'); $('#cfg-area').classList.remove('oculto'); return; }
-  $('#cfg-area').classList.add('oculto'); $('#cfg-trava').classList.remove('oculto');
-  if (S.adminToken) carregarAdmin().catch(e => { $('#cfg-msg').innerHTML = `<p class="aviso erro">${esc(e.message)}</p>`; });
-  else setTimeout(() => $('#admin-senha').focus(), 50);
+  const pode = ehAdmin();
+  $('#cfg-restrito').classList.toggle('oculto', pode);
+  if (!pode){ $('#cfg-area').classList.add('oculto'); return; }
+  if (S.admin){ $('#cfg-area').classList.remove('oculto'); return; }
+  carregarAdmin().catch(e => toast(e.message, true));
 }
-$('#form-admin').addEventListener('submit', e => {
-  e.preventDefault();
-  ocupado(e.submitter || $('#form-admin .btn'), async () => {
-    $('#cfg-msg').innerHTML = '';
-    const j = await api('adminLogin', { senha:$('#admin-senha').value });
-    S.adminToken = j.adminToken; store.sset('oc_admin', j.adminToken); $('#admin-senha').value = '';
-    if (S.querTeste) return entrarModoTeste();
-    await carregarAdmin();
-  });
-});
-function fecharAdmin(){ S.adminToken = null; S.admin = null; store.sset('oc_admin', null); if (!$('#aba-config').classList.contains('oculto')) mostrarConfig(); }
-$('#btn-fechar-admin').addEventListener('click', () => { fecharAdmin(); irPara(S.user ? 'registrar' : 'entrar'); });
 async function carregarAdmin(){
   const j = await api('adminGet');
   S.admin = j; if (!S.config) S.config = j.config;
-  $('#cfg-trava').classList.add('oculto'); $('#cfg-area').classList.remove('oculto');
+  $('#cfg-area').classList.remove('oculto');
   renderServidores(); preencherMensagem(); renderEstAdmin();
   $('#ano-atual').textContent = j.config.ano; $('#ano-novo').value = (parseInt(j.config.ano,10) || new Date().getFullYear()) + 1;
 }
@@ -1162,21 +1213,26 @@ function renderServidores(){
   const l = S.admin.servidores.slice().sort((a,b) => a.nome.localeCompare(b.nome,'pt-BR'));
   $('#srv-corpo').innerHTML = l.length ? l.map(s => `<tr>
     <td><b>${esc(s.nome)}</b><div style="color:var(--suave);font-size:.85rem">${esc(s.email)}${s.funcao?` · ${esc(s.funcao)}`:''}</div></td>
+    <td>${s.admin ? '<span class="etq">Criada</span>' : s.temSenha ? `<span class="etq">Criada</span><div><button class="link-btn" data-srv-reset="${esc(s.email)}">Redefinir</button></div>`
+      : '<span class="etq c" title="A pessoa cria a senha no primeiro acesso">1º acesso pendente</span>'}</td>
     <td>${s.podeComunicar!==false?'<span class="etq">Sim</span>':'<span class="etq c">Não</span>'}</td>
     <td>${s.podeEditar?'<span class="etq v">Sim</span>':'<span class="etq c">Não</span>'}</td>
     <td>${s.ativo?'<span class="etq">Sim</span>':'<span class="etq c">Não</span>'}</td>
     <td style="white-space:nowrap"><button class="btn sec peq" data-srv-ed="${esc(s.email)}">Editar</button>
-      <button class="btn perigo sec peq" data-srv-rm="${esc(s.email)}">Remover</button></td></tr>`).join('')
-    : `<tr><td colspan="4" class="vazio">Nenhum servidor cadastrado. Cadastre o primeiro ao lado.</td></tr>`;
+      ${s.admin ? '<span class="etq v" title="Acessa as Configurações. Não pode ser removida.">Coordenação</span>' : `<button class="btn perigo sec peq" data-srv-rm="${esc(s.email)}">Remover</button>`}</td></tr>`).join('')
+    : `<tr><td colspan="6" class="vazio">Nenhum servidor cadastrado. Cadastre o primeiro ao lado.</td></tr>`;
 }
-function limparSrv(){ $('#form-srv').reset(); $('#srv-orig').value=''; $('#srv-ativo').checked = true; $('#srv-titulo').textContent = 'Cadastrar servidor'; }
+function travarAdminForm(trava){ ['#srv-email','#srv-ativo','#srv-edita','#srv-comunica'].forEach(id => $(id).disabled = trava); }
+function limparSrv(){ travarAdminForm(false); $('#form-srv').reset(); $('#srv-orig').value=''; $('#srv-ativo').checked = true; $('#srv-titulo').textContent = 'Cadastrar servidor'; }
 $('#srv-limpar').addEventListener('click', limparSrv);
 $('#srv-corpo').addEventListener('click', e => {
-  const ed = e.target.closest('[data-srv-ed]'), rm = e.target.closest('[data-srv-rm]');
+  const ed = e.target.closest('[data-srv-ed]'), rm = e.target.closest('[data-srv-rm]'), rs = e.target.closest('[data-srv-reset]');
+  if (rs && confirm(`Redefinir a senha de ${rs.dataset.srvReset}?\n\nA senha atual deixa de valer e a pessoa é desconectada. No próximo acesso, ela cria uma senha nova.`))
+    return ocupado(rs, async () => { const j = await api('adminResetSenha', { email:rs.dataset.srvReset }); S.admin.servidores = j.servidores; renderServidores(); toast('Senha redefinida. A pessoa cria uma nova no próximo acesso.'); });
   if (ed){
     const s = S.admin.servidores.find(x => x.email === ed.dataset.srvEd);
     $('#srv-orig').value = s.email; $('#srv-nome').value = s.nome; $('#srv-email').value = s.email; $('#srv-funcao').value = s.funcao || '';
-    $('#srv-comunica').checked = s.podeComunicar !== false; $('#srv-edita').checked = s.podeEditar; $('#srv-ativo').checked = s.ativo; $('#srv-titulo').textContent = 'Editar servidor'; $('#srv-nome').focus();
+    $('#srv-comunica').checked = s.podeComunicar !== false; $('#srv-edita').checked = s.podeEditar; $('#srv-ativo').checked = s.ativo; $('#srv-titulo').textContent = 'Editar servidor'; travarAdminForm(!!s.admin); $('#srv-nome').focus();
   }
   if (rm && confirm(`Remover ${rm.dataset.srvRm}? A pessoa perde o acesso. Os registros feitos por ela continuam no histórico.`))
     ocupado(rm, async () => { const j = await api('adminDeleteServidor', { email:rm.dataset.srvRm }); S.admin.servidores = j.servidores; renderServidores(); toast('Servidor removido.'); });
@@ -1308,39 +1364,25 @@ $('#ano-iniciar').addEventListener('click', e => {
 });
 
 /* senha */
-$('#form-senha').addEventListener('submit', e => {
-  e.preventDefault();
-  if ($('#s-nova').value !== $('#s-nova2').value) return toast('As duas novas senhas não conferem.', true);
-  ocupado(e.submitter || $('#form-senha .btn'), async () => {
-    await api('adminChangePassword', { atual:$('#s-atual').value, nova:$('#s-nova').value });
-    $('#form-senha').reset(); toast('Senha trocada.');
-  });
-});
-
 /* ---------------------------------------------------------------- início */
 (async function iniciar(){
   if (MODO_TESTE){
     document.title = '[TESTE] ' + document.title;
     $('#faixa-teste').classList.remove('oculto');
-    $('#btn-sair').textContent = 'Sair do teste';
+    $('#btn-sair').textContent = 'Sair do teste'; $('#btn-minha-senha').classList.add('oculto');
     montarSeletorTeste();
-    S.token = 'teste'; S.adminToken = 'teste';
+    S.token = 'teste';
     await carregar(); irPara('registrar');
     setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) carregar().catch(()=>{}); }, 180000);
     return;
   }
-  if (/[?&]teste\b/.test(location.search)){
-    S.querTeste = true; S.adminToken = null; S.admin = null; store.sset('oc_admin', null);
-    aplicarEstadoLogin(); renderSalvos(); irPara('config');
-    $('#cfg-msg').innerHTML = '<p class="aviso">Digite a senha das configurações para entrar no <b>modo teste</b>.</p>';
-    return;
-  }
-  S.token = store.get('oc_token'); S.adminToken = store.sget('oc_admin');
+  S.querTeste = /[?&]teste\b/.test(location.search);
+  S.token = store.get('oc_token');
   aplicarEstadoLogin(); renderSalvos();
   if (!S.token){ irPara('entrar'); return; }
   $('#resultados').innerHTML = '<div class="carregando"><span class="giro"></span> Carregando estudantes…</div>';
   irPara('registrar');
-  try { await carregar(); } catch(e){ toast(e.message, true); if (!S.user) sair(true); }
+  try { await carregar(); checarPedidoTeste(); } catch(e){ toast(e.message, true); if (!S.user) sair(true); }
   setInterval(() => { if (S.user && document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) carregar().catch(()=>{}); }, 180000);
 })();
 </script>
