@@ -297,6 +297,7 @@ tr.excl td{opacity:.6}
   <section id="aba-pendencias" class="oculto">
     <h2>Pendências de comunicação</h2>
     <p class="sub">Estudantes que atingiram o limite configurado em alguma ocorrência e ainda não tiveram o responsável avisado.</p>
+    <p class="aviso oculto" id="p-semperm">Você pode consultar as pendências, mas gerar a mensagem e marcar como comunicado é feito por servidores autorizados pela coordenação.</p>
     <div class="filtros">
       <div class="campo"><label for="p-mod">Modalidade de ensino</label><select id="p-mod"></select></div>
       <div class="campo"><label for="p-turma">Turma</label><select id="p-turma"></select></div>
@@ -390,6 +391,7 @@ tr.excl td{opacity:.6}
               <div class="campo"><label for="srv-nome">Nome completo</label><input type="text" id="srv-nome" required></div>
               <div class="campo"><label for="srv-email">E-mail (usado para entrar)</label><input type="email" id="srv-email" required></div>
               <div class="campo"><label for="srv-funcao">Função</label><input type="text" id="srv-funcao" placeholder="Ex.: Assistente de Educação, Professor(a), Orientação"></div>
+              <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="srv-comunica"> Gerar mensagem e Marcar como comunicado</label>
               <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="srv-edita"> Pode editar e excluir registros</label>
               <label class="chk" style="margin-bottom:14px"><input type="checkbox" id="srv-ativo" checked> Acesso ativo</label>
               <div class="linha-btns"><button class="btn" type="submit">Salvar servidor</button>
@@ -397,8 +399,8 @@ tr.excl td{opacity:.6}
             </form>
           </div>
           <div>
-            <p class="sub" style="margin-top:0">Quem tiver <b>Edita/exclui</b> marcado pode alterar ou excluir registros. O nome de quem registrou, editou, comunicou ou excluiu fica no próprio registro e aparece no Histórico.</p>
-            <div class="tabela-box"><table><thead><tr><th>Servidor</th><th>Edita/exclui</th><th>Ativo</th><th></th></tr></thead><tbody id="srv-corpo"></tbody></table></div>
+            <p class="sub" style="margin-top:0">Quem tiver <b>Comunica</b> marcado pode gerar a mensagem e marcar como comunicado nas Pendências. Quem tiver <b>Edita/exclui</b> pode alterar ou excluir registros. O nome de quem registrou, editou, comunicou ou excluiu fica no próprio registro e aparece no Histórico.</p>
+            <div class="tabela-box"><table><thead><tr><th>Servidor</th><th>Comunica</th><th>Edita/exclui</th><th>Ativo</th><th></th></tr></thead><tbody id="srv-corpo"></tbody></table></div>
           </div>
         </div>
       </div>
@@ -639,6 +641,8 @@ function apiTeste(action, d){
   const br = iso => { const [a,m,dd] = iso.split('-'); return `${dd}/${m}/${a}`; };
   if ((action === 'editRecord' || action === 'deleteRecord') && !u.podeEditar)
     throw new Error('Seu usuário não tem permissão para editar ou excluir registros.');
+  if (action === 'markNotified' && u.podeComunicar === false)
+    throw new Error('Seu usuário não tem permissão para gerar mensagens e marcar como comunicado.');
   switch (action){
     case 'login': case 'bootstrap':
       return { token:'teste', user:u, config:D.config, estudantes:D.estudantes, registros:regs };
@@ -690,14 +694,21 @@ async function entrarModoTeste(){
 }
 /** O usuário do modo teste copia nome e permissões do servidor real escolhido. */
 function usuarioTeste(srv){
-  if (!srv) return { nome:'Servidor (teste)', email:'teste', funcao:'', podeEditar:false, ativo:true };
-  return { nome:srv.nome + ' (teste)', email:srv.email, funcao:srv.funcao || '', podeEditar:!!srv.podeEditar, ativo:true };
+  if (!srv) return { nome:'Servidor (teste)', email:'teste', funcao:'', podeEditar:false, podeComunicar:true, ativo:true };
+  return { nome:srv.nome + ' (teste)', email:srv.email, funcao:srv.funcao || '', podeEditar:!!srv.podeEditar,
+    podeComunicar:srv.podeComunicar !== false, ativo:true };
+}
+function permsTexto(x){
+  const p = [];
+  if (x.podeComunicar !== false) p.push('comunica');
+  if (x.podeEditar) p.push('edita/exclui');
+  return p.length ? ` (${p.join(', ')})` : '';
 }
 function montarSeletorTeste(){
   const D = TESTE.dados(), sel = $('#teste-usuario'), ativos = (D.servidores || []).filter(x => x.ativo)
     .sort((a,b) => a.nome.localeCompare(b.nome,'pt-BR'));
   if (!ativos.length){ sel.closest('label').classList.add('oculto'); return; }
-  sel.innerHTML = ativos.map(x => `<option value="${esc(x.email)}">${esc(x.nome)}${x.podeEditar ? ' (edita/exclui)' : ''}</option>`).join('');
+  sel.innerHTML = ativos.map(x => `<option value="${esc(x.email)}">${esc(x.nome)}${permsTexto(x)}</option>`).join('');
   sel.value = D.user.email;
 }
 $('#teste-usuario').addEventListener('change', async e => {
@@ -705,7 +716,7 @@ $('#teste-usuario').addEventListener('change', async e => {
   D.user = usuarioTeste(srv); TESTE.salvarDados(D);
   $$('dialog[open]').forEach(d => d.close());
   await carregar();
-  toast(`Agora testando como ${srv.nome}${srv.podeEditar ? ' (pode editar e excluir)' : ' (sem permissão para editar e excluir)'}.`);
+  toast(`Agora testando como ${srv.nome}${permsTexto(srv) || ' (sem comunicar, editar ou excluir)'}.`);
 });
 function encerrarAdmin(){
   S.adminToken = null; S.admin = null; store.sset('oc_admin', null);
@@ -984,6 +995,7 @@ function ordenar(lista, ord, getters){
   });
 }
 function renderPend(){
+  $('#p-semperm').classList.toggle('oculto', podeComunicar());
   if (!S.config) return;
   const mod = $('#p-mod').value, turma = $('#p-turma').value, turno = $('#p-turno').value, tipo = $('#p-tipo').value;
   const q = semAcento($('#p-busca').value).trim(), todos = $('#p-todos').checked;
@@ -998,7 +1010,7 @@ function renderPend(){
     <td>${esc(p.modalidade)}</td>
     <td><div class="chips-ocor">${Object.entries(p.cont).map(([c,n]) => `<span class="etq ${p.atingidos.includes(c)?'v':'c'}" title="limite ${S.config.limites[c]}">${ICONES[c]||''} ${esc(rotulo(c))} × ${n}</span>`).join('')}</div></td>
     <td class="num"><b>${p.total}</b></td>
-    <td><button class="btn peq" data-msg="${esc(p.id)}">Gerar mensagem</button></td></tr>`).join('')
+    <td>${podeComunicar() ? `<button class="btn peq" data-msg="${esc(p.id)}">Gerar mensagem</button>` : ''}</td></tr>`).join('')
     : `<tr><td colspan="6" class="vazio">Nenhuma pendência com estes filtros.</td></tr>`;
 }
 ['#p-turma','#p-turno','#p-tipo','#p-todos'].forEach(s => $(s).addEventListener('change', renderPend));
@@ -1040,7 +1052,9 @@ function montarMensagem(aluno, regs, modelo){
     OCORRENCIAS:textoOcorrencias(regs), DATA_HOJE:hojeBR(), SERVIDOR:S.user?.nome || 'Equipe pedagógica', ESCOLA:S.config?.escola || 'EEB de Muquém' };
   return m.replace(/\{(\w+)\}/g, (t, k) => subs[k] ?? t);
 }
+function podeComunicar(){ return !!S.user && S.user.podeComunicar !== false; }
 function abrirMensagem(id){
+  if (!podeComunicar()) return toast('Seu usuário não tem permissão para gerar mensagens e marcar como comunicado.', true);
   const p = calcPend().find(x => x.id === id); if (!p) return;
   const e = S.estById[id] || { id, nome:p.nome, turma:p.turma, turno:p.turno, modalidade:p.modalidade };
   S.msgAluno = { e, regs:p.regs };
@@ -1148,6 +1162,7 @@ function renderServidores(){
   const l = S.admin.servidores.slice().sort((a,b) => a.nome.localeCompare(b.nome,'pt-BR'));
   $('#srv-corpo').innerHTML = l.length ? l.map(s => `<tr>
     <td><b>${esc(s.nome)}</b><div style="color:var(--suave);font-size:.85rem">${esc(s.email)}${s.funcao?` · ${esc(s.funcao)}`:''}</div></td>
+    <td>${s.podeComunicar!==false?'<span class="etq">Sim</span>':'<span class="etq c">Não</span>'}</td>
     <td>${s.podeEditar?'<span class="etq v">Sim</span>':'<span class="etq c">Não</span>'}</td>
     <td>${s.ativo?'<span class="etq">Sim</span>':'<span class="etq c">Não</span>'}</td>
     <td style="white-space:nowrap"><button class="btn sec peq" data-srv-ed="${esc(s.email)}">Editar</button>
@@ -1161,7 +1176,7 @@ $('#srv-corpo').addEventListener('click', e => {
   if (ed){
     const s = S.admin.servidores.find(x => x.email === ed.dataset.srvEd);
     $('#srv-orig').value = s.email; $('#srv-nome').value = s.nome; $('#srv-email').value = s.email; $('#srv-funcao').value = s.funcao || '';
-    $('#srv-edita').checked = s.podeEditar; $('#srv-ativo').checked = s.ativo; $('#srv-titulo').textContent = 'Editar servidor'; $('#srv-nome').focus();
+    $('#srv-comunica').checked = s.podeComunicar !== false; $('#srv-edita').checked = s.podeEditar; $('#srv-ativo').checked = s.ativo; $('#srv-titulo').textContent = 'Editar servidor'; $('#srv-nome').focus();
   }
   if (rm && confirm(`Remover ${rm.dataset.srvRm}? A pessoa perde o acesso. Os registros feitos por ela continuam no histórico.`))
     ocupado(rm, async () => { const j = await api('adminDeleteServidor', { email:rm.dataset.srvRm }); S.admin.servidores = j.servidores; renderServidores(); toast('Servidor removido.'); });
@@ -1170,7 +1185,7 @@ $('#form-srv').addEventListener('submit', e => {
   e.preventDefault();
   ocupado(e.submitter || $('#form-srv .btn'), async () => {
     const j = await api('adminSaveServidor', { emailOriginal:$('#srv-orig').value, servidor:{ nome:$('#srv-nome').value, email:$('#srv-email').value,
-      funcao:$('#srv-funcao').value, podeEditar:$('#srv-edita').checked, ativo:$('#srv-ativo').checked } });
+      funcao:$('#srv-funcao').value, podeComunicar:$('#srv-comunica').checked, podeEditar:$('#srv-edita').checked, ativo:$('#srv-ativo').checked } });
     S.admin.servidores = j.servidores; renderServidores(); limparSrv(); toast('Servidor salvo.');
   });
 });
