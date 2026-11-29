@@ -210,6 +210,8 @@ tr.excl td{opacity:.6}
 .rodape span{font-size:.82rem}
 .faixa-teste{background:repeating-linear-gradient(135deg,#C8102E 0 14px,#A50D26 14px 28px);color:#fff;text-align:center;
   padding:8px 12px;font-size:.92rem;padding-top:calc(8px + env(safe-area-inset-top,0px));display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center;align-items:center}
+.faixa-teste .teste-como{display:inline-flex;gap:6px;align-items:center}
+.faixa-teste select{width:auto;min-height:30px;padding:2px 8px;border:0;border-radius:6px;background:#fff;color:#13221A;font-weight:700;max-width:min(360px,90vw)}
 .faixa-teste button{background:#fff;color:#C8102E;border:0;border-radius:6px;padding:4px 10px;font-weight:700;cursor:pointer}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
   background:var(--tinta);color:var(--papel);padding:12px 20px;border-radius:10px;font-weight:700;transition:.25s;z-index:100;max-width:92vw}
@@ -225,6 +227,7 @@ tr.excl td{opacity:.6}
 
 <div class="faixa-teste oculto" id="faixa-teste" role="note">
   <span><b>MODO TESTE</b> — nada do que você fizer aqui vai para a planilha.</span>
+  <label class="teste-como">Testando como <select id="teste-usuario" aria-label="Servidor simulado no modo teste"></select></label>
   <button type="button" id="teste-limpar">Limpar testes</button>
   <button type="button" id="teste-sair">Sair do modo teste</button>
 </div>
@@ -626,6 +629,8 @@ function apiTeste(action, d){
   const D = TESTE.dados(), regs = TESTE.regs(), u = D.user, agora = () => `${hojeBR()} ${new Date().toLocaleTimeString('pt-BR')}`;
   const achar = id => { const r = regs.find(x => x.id === id); if (!r) throw new Error('Registro não encontrado.'); return r; };
   const br = iso => { const [a,m,dd] = iso.split('-'); return `${dd}/${m}/${a}`; };
+  if ((action === 'editRecord' || action === 'deleteRecord') && !u.podeEditar)
+    throw new Error('Seu usuário não tem permissão para editar ou excluir registros.');
   switch (action){
     case 'login': case 'bootstrap':
       return { token:'teste', user:u, config:D.config, estudantes:D.estudantes, registros:regs };
@@ -669,11 +674,31 @@ function apiTeste(action, d){
 }
 async function entrarModoTeste(){
   const j = S.admin || await api('adminGet');
-  TESTE.salvarDados({ estudantes:j.estudantes, servidores:j.servidores, config:JSON.parse(JSON.stringify(j.config)),
-    user:{ nome:(S.user ? S.user.nome : 'Servidor') + ' (teste)', email:'teste', funcao:'', podeEditar:true, ativo:true } });
+  const ativos = (j.servidores || []).filter(x => x.ativo);
+  const base = (S.user && ativos.find(x => x.email === S.user.email)) || ativos[0] || null;
+  TESTE.salvarDados({ estudantes:j.estudantes, servidores:j.servidores, config:JSON.parse(JSON.stringify(j.config)), user:usuarioTeste(base) });
   store.sset('oc_teste', '1');
   location.replace(location.pathname);
 }
+/** O usuário do modo teste copia nome e permissões do servidor real escolhido. */
+function usuarioTeste(srv){
+  if (!srv) return { nome:'Servidor (teste)', email:'teste', funcao:'', podeEditar:false, ativo:true };
+  return { nome:srv.nome + ' (teste)', email:srv.email, funcao:srv.funcao || '', podeEditar:!!srv.podeEditar, ativo:true };
+}
+function montarSeletorTeste(){
+  const D = TESTE.dados(), sel = $('#teste-usuario'), ativos = (D.servidores || []).filter(x => x.ativo)
+    .sort((a,b) => a.nome.localeCompare(b.nome,'pt-BR'));
+  if (!ativos.length){ sel.closest('label').classList.add('oculto'); return; }
+  sel.innerHTML = ativos.map(x => `<option value="${esc(x.email)}">${esc(x.nome)}${x.podeEditar ? ' (edita/exclui)' : ''}</option>`).join('');
+  sel.value = D.user.email;
+}
+$('#teste-usuario').addEventListener('change', async e => {
+  const D = TESTE.dados(), srv = (D.servidores || []).find(x => x.email === e.target.value);
+  D.user = usuarioTeste(srv); TESTE.salvarDados(D);
+  $$('dialog[open]').forEach(d => d.close());
+  await carregar();
+  toast(`Agora testando como ${srv.nome}${srv.podeEditar ? ' (pode editar e excluir)' : ' (sem permissão para editar e excluir)'}.`);
+});
 function encerrarAdmin(){
   S.adminToken = null; S.admin = null; store.sset('oc_admin', null);
   $('#cfg-area').classList.add('oculto'); $('#cfg-trava').classList.remove('oculto'); $('#admin-senha').value = '';
@@ -1254,6 +1279,7 @@ $('#form-senha').addEventListener('submit', e => {
     document.title = '[TESTE] ' + document.title;
     $('#faixa-teste').classList.remove('oculto');
     $('#btn-sair').textContent = 'Sair do teste';
+    montarSeletorTeste();
     S.token = 'teste'; S.adminToken = 'teste';
     await carregar(); irPara('registrar');
     setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) carregar().catch(()=>{}); }, 180000);
