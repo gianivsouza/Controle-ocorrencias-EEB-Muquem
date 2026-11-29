@@ -213,6 +213,13 @@ tr.excl td{opacity:.6}
 .faixa-teste .teste-como{display:inline-flex;gap:6px;align-items:center}
 .faixa-teste select{width:auto;min-height:30px;padding:2px 8px;border:0;border-radius:6px;background:#fff;color:#13221A;font-weight:700;max-width:min(360px,90vw)}
 .faixa-teste button{background:#fff;color:#C8102E;border:0;border-radius:6px;padding:4px 10px;font-weight:700;cursor:pointer}
+.paginacao{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin:14px 0 4px}
+.paginacao button{min-width:40px;min-height:40px;padding:0 10px;border:1.5px solid var(--linha);background:var(--papel);border-radius:8px;cursor:pointer;font-weight:700}
+.paginacao button:hover:not(:disabled){border-color:var(--verde);background:var(--verde-cl)}
+.paginacao button[aria-current="page"]{background:var(--verde);border-color:var(--verde);color:#fff}
+.paginacao button:disabled{opacity:.4;cursor:default}
+.paginacao .ret{color:var(--suave);padding:0 2px}
+.paginacao .info{width:100%;text-align:center;color:var(--suave);font-size:.88rem;margin-top:2px}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
   background:var(--tinta);color:var(--papel);padding:12px 20px;border-radius:10px;font-weight:700;transition:.25s;z-index:100;max-width:92vw}
 #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -428,6 +435,7 @@ tr.excl td{opacity:.6}
         </div>
         <div class="resumo" id="e-resumo"></div>
         <div class="tabela-box"><table><thead><tr><th>Nome</th><th>Turma</th><th>Turno</th><th>Situação</th><th>Responsável</th><th></th></tr></thead><tbody id="e-corpo"></tbody></table></div>
+        <nav class="paginacao" id="e-pag" aria-label="Páginas da lista de estudantes"></nav>
         <div class="painel" style="margin-top:20px">
           <h3 style="margin-top:0">Importar lista de estudantes</h3>
           <p class="sub">Use para incluir o Fundamental I, alunos novos ou as turmas de um novo ano. Uma linha por estudante, campos separados por ponto e vírgula ou colados direto de uma planilha (colunas nesta ordem):<br>
@@ -1207,15 +1215,36 @@ function renderEstAdmin(){
     .sort((a,b) => ordTurma(a.turma,b.turma) || a.nome.localeCompare(b.nome,'pt-BR'));
   const cont = m => ests.filter(e => e.situacao === 'Ativo' && e.modalidade === m).length;
   $('#e-resumo').innerHTML = `<span><b>${l.length}</b> na lista</span>` + MODALIDADES.map(m => `<span>${m}: <b>${cont(m)}</b> ativos</span>`).join('');
-  $('#e-corpo').innerHTML = l.slice(0,300).map(e => `<tr><td><b>${esc(e.nome)}</b></td><td>${esc(e.turma)}</td><td>${esc(e.turno)}</td>
+  const POR_PAG = 25, paginas = Math.max(1, Math.ceil(l.length / POR_PAG));
+  S.ePag = Math.min(Math.max(1, S.ePag || 1), paginas);
+  const ini = (S.ePag - 1) * POR_PAG;
+  $('#e-corpo').innerHTML = l.slice(ini, ini + POR_PAG).map(e => `<tr><td><b>${esc(e.nome)}</b></td><td>${esc(e.turma)}</td><td>${esc(e.turno)}</td>
     <td>${e.situacao==='Ativo'?'<span class="etq">Ativo</span>':`<span class="etq c">${esc(e.situacao)}</span>`}</td>
     <td>${esc(e.responsavel)}</td>
     <td><button class="btn sec peq" data-est="${esc(e.id)}">Editar</button></td></tr>`).join('')
-    + (l.length > 300 ? `<tr><td colspan="6" class="vazio">Mostrando 300 de ${l.length}. Use a busca ou o filtro de turma.</td></tr>` : '')
     || `<tr><td colspan="6" class="vazio">Nenhum estudante com estes filtros.</td></tr>`;
+  renderPaginacao($('#e-pag'), S.ePag, paginas, l.length, ini, POR_PAG);
 }
-['#e-turma','#e-sit'].forEach(s => $(s).addEventListener('change', renderEstAdmin));
-$('#e-busca').addEventListener('input', renderEstAdmin);
+/** Botões de página: sempre a primeira e a última, e as vizinhas da atual. */
+function renderPaginacao(box, atual, paginas, total, ini, porPag){
+  if (paginas <= 1){ box.innerHTML = total ? `<span class="info">${total} estudante${total>1?'s':''}</span>` : ''; return; }
+  const nums = [];
+  for (let n = 1; n <= paginas; n++)
+    if (n === 1 || n === paginas || Math.abs(n - atual) <= 2) nums.push(n);
+    else if (nums[nums.length-1] !== '…') nums.push('…');
+  box.innerHTML = `<button data-pag="${atual-1}" ${atual===1?'disabled':''} aria-label="Página anterior">‹ Anterior</button>`
+    + nums.map(n => n === '…' ? '<span class="ret">…</span>'
+      : `<button data-pag="${n}" ${n===atual?'aria-current="page"':''} aria-label="Página ${n}">${n}</button>`).join('')
+    + `<button data-pag="${atual+1}" ${atual===paginas?'disabled':''} aria-label="Próxima página">Próxima ›</button>`
+    + `<span class="info">Mostrando ${ini+1}–${Math.min(ini+porPag,total)} de ${total} · página ${atual} de ${paginas}</span>`;
+}
+$('#e-pag').addEventListener('click', e => {
+  const b = e.target.closest('[data-pag]'); if (!b || b.disabled) return;
+  S.ePag = +b.dataset.pag; renderEstAdmin();
+  $('#e-resumo').scrollIntoView({ block:'start', behavior:'smooth' });
+});
+['#e-turma','#e-sit'].forEach(s => $(s).addEventListener('change', () => { S.ePag = 1; renderEstAdmin(); }));
+$('#e-busca').addEventListener('input', () => { S.ePag = 1; renderEstAdmin(); });
 function abrirEst(e){
   e = e || { id:'', nome:'', turma:'', turno:'Matutino', modalidade:'', responsavel:'', situacao:'Ativo', saida:'', obs:'' };
   $('#dlg-est-t').textContent = e.id ? 'Editar estudante' : 'Incluir estudante';
