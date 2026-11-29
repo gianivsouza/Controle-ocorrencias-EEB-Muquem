@@ -975,12 +975,25 @@ $$('th.ord').forEach(th => th.addEventListener('click', () => {
 
 /* ---------------------------------------------------------------- mensagem ao responsável */
 function textoOcorrencias(regs){
+  const ord = regs.slice().sort((a,b) => chaveData(a.data,a.hora).localeCompare(chaveData(b.data,b.hora)));
   const grupos = {};
-  regs.slice().sort((a,b) => chaveData(a.data,a.hora).localeCompare(chaveData(b.data,b.hora)))
-    .forEach(r => (grupos[r.codigo] ||= []).push(r));
-  return Object.entries(grupos).map(([c, rs]) => rs.length === 1
-    ? `• ${rotulo(c)}: ${rs[0].data} às ${rs[0].hora}${rs[0].obs?` (${rs[0].obs})`:''}`
-    : `• ${rotulo(c)} (${rs.length} vezes):\n` + rs.map(r => `   - ${r.data} às ${r.hora}${r.obs?` (${r.obs})`:''}`).join('\n')).join('\n');
+  ord.forEach(r => (grupos[r.codigo] ||= []).push(r));
+  const linhas = Object.entries(grupos).map(([c, rs]) => rs.length === 1
+    ? `• ${rotulo(c)}: ${rs[0].data} às ${rs[0].hora}`
+    : `• ${rotulo(c)} (${rs.length} vezes):\n` + rs.map(r => `   - ${r.data} às ${r.hora}`).join('\n')).join('\n');
+  // observações sem repetição: ocorrências marcadas juntas compartilham a mesma observação
+  const obs = [], vistas = new Set();
+  ord.forEach(r => {
+    const t = String(r.obs || '').trim(); if (!t) return;
+    const k = `${r.data}|${r.hora}|${t.toLowerCase()}`; if (vistas.has(k)) return;
+    vistas.add(k); obs.push({ quando:`${r.data} às ${r.hora}`, t });
+  });
+  if (!obs.length) return linhas;
+  const textos = new Set(obs.map(o => o.t.toLowerCase()));
+  const bloco = textos.size === 1
+    ? `Observação: ${obs[0].t}`
+    : 'Observações:\n' + obs.map(o => `   - ${o.quando}: ${o.t}`).join('\n');
+  return `${linhas}\n\n${bloco}`;
 }
 function montarMensagem(aluno, regs, modelo){
   const m = modelo ?? S.config.modelo;
