@@ -111,6 +111,10 @@ a{color:var(--verde)}
 .login{max-width:420px;margin:30px auto}
 .login .painel{padding:26px}
 .login h2{margin-bottom:6px}
+.nova-ocor{border:1.5px dashed var(--verde);border-radius:10px;padding:14px;margin:6px 0 16px;background:var(--verde-cl)}
+.nova-linha{display:grid;grid-template-columns:1fr 90px auto;gap:10px;align-items:end}
+@media (max-width:520px){.nova-linha{grid-template-columns:1fr 90px}.nova-linha .btn{grid-column:1/-1}}
+.lim-linha{display:grid;grid-template-columns:1fr auto 90px;align-items:center;gap:10px}
 .quem-entra{margin:0 0 12px;font-size:1.05rem}
 .link-btn{background:none;border:0;padding:4px 0;color:var(--verde);text-decoration:underline;cursor:pointer;font-size:.9rem}
 .salvos{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
@@ -433,6 +437,15 @@ tr.excl td{opacity:.6}
             <h3 style="margin-top:0">Limites para gerar pendência</h3>
             <p class="sub">Quantos registros de cada tipo, ainda não comunicados, fazem o estudante aparecer em Pendências.</p>
             <div id="cfg-limites"></div>
+            <div class="nova-ocor">
+              <h4 style="margin:0 0 4px">Incluir nova ocorrência</h4>
+              <p class="sub" style="margin:0 0 10px">Aparece na hora nos botões de registro, nas Pendências e no Histórico.</p>
+              <div class="nova-linha">
+                <div class="campo" style="margin:0"><label for="novo-tipo-nome">Nome</label><input type="text" id="novo-tipo-nome" maxlength="60" placeholder="Ex.: Uso de fone de ouvido"></div>
+                <div class="campo" style="margin:0"><label for="novo-tipo-lim">Limite</label><input type="number" id="novo-tipo-lim" min="1" max="99" value="1"></div>
+                <button class="btn sec" id="novo-tipo-incluir" type="button">Incluir</button>
+              </div>
+            </div>
             <button class="btn" id="cfg-salvar">Salvar mensagem e limites</button>
           </div>
         </div>
@@ -593,6 +606,9 @@ const S = { token:null, user:null, config:null, estudantes:[], estById:{}, regis
   turnoFiltro:'', alunoAtual:null, selecionados:new Set(), ordP:{col:'total',dir:'desc'}, ordH:{col:'quando',dir:'desc'},
   hLimite:200, msgAluno:null, editando:null, admin:null };
 const ICONES = {ATRASO:'⏰',UNIFORME:'👕',CELULAR:'📱',DESRESPEITO:'🗣️',INADEQUADO:'⚠️',CADERNO:'📓',GAZEAR:'🚪'};
+const icone = c => ICONES[c] || '📌';
+/** Ocorrências que aparecem para registrar (as removidas pela coordenação ficam só no histórico). */
+const tiposAtivos = () => Object.entries(S.config?.tipos || {}).filter(([c]) => !(S.config.inativos || []).includes(c));
 const MODALIDADES = ['Fundamental I','Fundamental II','Ensino Médio'];
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = {
@@ -687,6 +703,23 @@ function apiTeste(action, d){
       Object.keys(D.config.tipos).forEach(t => { if (c.limites && c.limites[t]) D.config.limites[t] = Math.max(1, parseInt(c.limites[t],10) || 1); });
       TESTE.salvarDados(D); setTimeout(() => carregar().catch(()=>{}), 0);
       return { config:D.config };
+    }
+    case 'adminAddTipo': {
+      const rotulo = String(d.rotulo || '').replace(/\s+/g, ' ').trim(), chave = x => semAcento(x).toLowerCase();
+      if (rotulo.length < 3) throw new Error('Digite o nome da ocorrência.');
+      D.config.personalizados ||= []; D.config.inativos ||= [];
+      const existente = Object.entries(D.config.tipos).find(([, l]) => chave(l) === chave(rotulo));
+      if (existente && !D.config.inativos.includes(existente[0])) throw new Error('Já existe uma ocorrência com esse nome.');
+      const cod = existente ? existente[0] : 'X_TESTE_' + Date.now().toString(36).toUpperCase();
+      D.config.tipos[cod] = rotulo; D.config.limites[cod] = Math.max(1, parseInt(d.limite,10) || 1);
+      if (!D.config.personalizados.includes(cod)) D.config.personalizados.push(cod);
+      D.config.inativos = D.config.inativos.filter(c => c !== cod);
+      TESTE.salvarDados(D); return { config:D.config };
+    }
+    case 'adminRemoveTipo': {
+      if (!(D.config.personalizados || []).includes(d.codigo)) throw new Error('Só as ocorrências incluídas pela coordenação podem ser removidas.');
+      D.config.inativos = [...new Set([...(D.config.inativos || []), d.codigo])];
+      TESTE.salvarDados(D); return { config:D.config };
     }
     default:
       throw new Error('No modo teste isso não pode ser alterado. Saia do modo teste para mudar de verdade.');
@@ -944,10 +977,10 @@ function abrirAluno(id){
 $('#dlg-aluno').addEventListener('close', () => clearInterval(relogioT));
 function renderTiles(){
   const e = S.alunoAtual;
-  $('#tiles').innerHTML = Object.entries(S.config.tipos).map(([c,l]) => {
+  $('#tiles').innerHTML = tiposAtivos().map(([c,l]) => {
     const pend = S.registros.filter(r => r.alunoId===e.id && r.codigo===c && r.status==='Pendente').length;
     const lim = S.config.limites[c];
-    return `<button class="tile" data-c="${c}" aria-pressed="${S.selecionados.has(c)}"><span class="ico" aria-hidden="true">${ICONES[c]||'•'}</span>${esc(l)}
+    return `<button class="tile" data-c="${c}" aria-pressed="${S.selecionados.has(c)}"><span class="ico" aria-hidden="true">${icone(c)}</span>${esc(l)}
       <span class="n">${pend ? `${pend} pendente${pend>1?'s':''} · limite ${lim}` : `limite ${lim}`}</span></button>`;
   }).join('');
   const n = S.selecionados.size;
@@ -1005,7 +1038,7 @@ function abrirEdicao(id){
   const r = S.registros.find(x => x.id === id); if (!r) return;
   S.editando = r;
   $('#dlg-editar-meta').textContent = `${r.aluno} · Turma ${r.turma} · registrado por ${r.servidor} em ${r.registradoEm}${r.editadoPor ? ` · editado por ${r.editadoPor}` : ''}`;
-  $('#ed-tipo').innerHTML = Object.entries(S.config.tipos).map(([c,l]) => `<option value="${c}" ${c===r.codigo?'selected':''}>${esc(l)}</option>`).join('');
+  $('#ed-tipo').innerHTML = Object.entries(S.config.tipos).filter(([c]) => c === r.codigo || !(S.config.inativos || []).includes(c)).map(([c,l]) => `<option value="${c}" ${c===r.codigo?'selected':''}>${esc(l)}</option>`).join('');
   $('#ed-data').value = isoDe(r.data); $('#ed-hora').value = r.hora; $('#ed-obs').value = r.obs || '';
   $('#dlg-editar').showModal();
 }
@@ -1070,7 +1103,7 @@ function renderPend(){
     <td><b>${esc(p.nome)}</b>${p.situacao!=='Ativo'?` <span class="etq c">${esc(p.situacao)}</span>`:''}</td>
     <td>${esc(p.turma)}<div class="q" style="color:var(--suave);font-size:.82rem">${esc(p.turno)}</div></td>
     <td>${esc(p.modalidade)}</td>
-    <td><div class="chips-ocor">${Object.entries(p.cont).map(([c,n]) => `<span class="etq ${p.atingidos.includes(c)?'v':'c'}" title="limite ${S.config.limites[c]}">${ICONES[c]||''} ${esc(rotulo(c))} × ${n}</span>`).join('')}</div></td>
+    <td><div class="chips-ocor">${Object.entries(p.cont).map(([c,n]) => `<span class="etq ${p.atingidos.includes(c)?'v':'c'}" title="limite ${S.config.limites[c]}">${icone(c)} ${esc(rotulo(c))} × ${n}</span>`).join('')}</div></td>
     <td class="num"><b>${p.total}</b></td>
     <td>${podeComunicar() ? `<button class="btn peq" data-msg="${esc(p.id)}">Gerar mensagem</button>` : ''}</td></tr>`).join('')
     : `<tr><td colspan="6" class="vazio">Nenhuma pendência com estes filtros.</td></tr>`;
@@ -1170,7 +1203,7 @@ function renderHist(){
   $('#h-corpo').innerHTML = vis.length ? vis.map(r => `<tr class="${r.status==='Excluído'?'excl':''}">
     <td style="white-space:nowrap">${esc(r.data)} ${esc(r.hora)}${r.tardio?'<br><span class="etq c">tardio</span>':''}</td>
     <td><b>${esc(r.aluno)}</b>${r.obs?`<div style="color:var(--suave);font-size:.85rem">${esc(r.obs)}</div>`:''}</td>
-    <td>${esc(r.turma)}</td><td>${ICONES[r.codigo]||''} ${esc(rotulo(r.codigo))}</td>
+    <td>${esc(r.turma)}</td><td>${icone(r.codigo)} ${esc(rotulo(r.codigo))}</td>
     <td style="min-width:240px">${autoria(r)}</td>
     <td>${etqStatus(r)}</td>
     <td>${S.user?.podeEditar && r.status!=='Excluído'?`<button class="btn sec peq" data-editar="${esc(r.id)}">Editar</button>`:''}</td></tr>`).join('')
@@ -1252,10 +1285,40 @@ function preencherMensagem(){
   const c = S.admin.config;
   $('#cfg-escola').value = c.escola; $('#cfg-modelo').value = c.modelo; 
   $('#marcadores').innerHTML = MARCADORES.map(m => `<button type="button" data-m="${m}">{${m}}</button>`).join('');
-  $('#cfg-limites').innerHTML = Object.entries(c.tipos).map(([k,l]) => `<div class="campo" style="display:grid;grid-template-columns:1fr 90px;align-items:center;gap:10px">
-    <label for="lim-${k}">${ICONES[k]||''} ${esc(l)}</label><input type="number" min="1" max="99" id="lim-${k}" value="${c.limites[k]}"></div>`).join('');
+  renderLimites();
   previaMsg();
 }
+function renderLimites(){
+  const c = S.admin.config, inat = c.inativos || [], pers = c.personalizados || [];
+  // preserva valores digitados e ainda não salvos
+  const digitados = {}; $$('#cfg-limites input[id^="lim-"]').forEach(i => digitados[i.id.slice(4)] = i.value);
+  $('#cfg-limites').innerHTML = Object.entries(c.tipos).filter(([k]) => !inat.includes(k)).map(([k,l]) => `<div class="campo lim-linha">
+    <label for="lim-${k}">${icone(k)} ${esc(l)}</label>
+    ${pers.includes(k) ? `<button type="button" class="link-btn" data-tipo-rm="${esc(k)}" title="Deixa de aparecer para registrar; os registros antigos continuam">Remover</button>` : '<span></span>'}
+    <input type="number" min="1" max="99" id="lim-${k}" value="${esc(digitados[k] ?? c.limites[k])}"></div>`).join('');
+}
+function aplicarConfigNova(config){
+  S.admin.config = config;
+  if (S.user && !MODO_TESTE){ S.config = config; montarFiltros(); atualizarContador(); }
+  if (MODO_TESTE) carregar().catch(()=>{});
+  renderLimites(); previaMsg();
+}
+$('#novo-tipo-incluir').addEventListener('click', e => {
+  const rotulo = $('#novo-tipo-nome').value.trim(), limite = $('#novo-tipo-lim').value;
+  if (rotulo.length < 3) return toast('Digite o nome da nova ocorrência.', true);
+  ocupado(e.currentTarget, async () => {
+    const j = await api('adminAddTipo', { rotulo, limite });
+    aplicarConfigNova(j.config); $('#novo-tipo-nome').value = ''; $('#novo-tipo-lim').value = '1';
+    toast(`Ocorrência “${rotulo}” incluída.`);
+  });
+});
+$('#novo-tipo-nome').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); $('#novo-tipo-incluir').click(); } });
+$('#cfg-limites').addEventListener('click', e => {
+  const b = e.target.closest('[data-tipo-rm]'); if (!b) return;
+  const nome = S.admin.config.tipos[b.dataset.tipoRm];
+  if (!confirm(`Remover “${nome}”?\n\nEla deixa de aparecer para registrar. Os registros que já existem continuam no histórico e nas pendências com esse nome. Para voltar a usar, inclua de novo com o mesmo nome.`)) return;
+  ocupado(b, async () => { const j = await api('adminRemoveTipo', { codigo:b.dataset.tipoRm }); aplicarConfigNova(j.config); toast(`“${nome}” removida.`); });
+});
 function previaMsg(){
   const ex = { nome:'MARIA EXEMPLO DA SILVA', turma:'72', turno:'Matutino', modalidade:'Fundamental II' };
   const regs = [{codigo:'CELULAR',data:'10/03/2026',hora:'08:15'},{codigo:'CELULAR',data:'12/03/2026',hora:'10:40'},{codigo:'CELULAR',data:'17/03/2026',hora:'09:05'},{codigo:'ATRASO',data:'18/03/2026',hora:'07:52'}];
@@ -1270,7 +1333,7 @@ $('#marcadores').addEventListener('click', e => {
 });
 $('#cfg-modelo').addEventListener('input', previaMsg); $('#cfg-escola').addEventListener('input', previaMsg);
 $('#cfg-salvar').addEventListener('click', e => ocupado(e.currentTarget, async () => {
-  const limites = {}; Object.keys(S.admin.config.tipos).forEach(k => limites[k] = $('#lim-'+k).value);
+  const limites = {}; $$('#cfg-limites input[id^="lim-"]').forEach(i => limites[i.id.slice(4)] = i.value);
   const j = await api('adminSaveConfig', { config:{ escola:$('#cfg-escola').value, modelo:$('#cfg-modelo').value, limites } });
   S.admin.config = j.config; if (S.user){ S.config = j.config; atualizarContador(); }
   toast('Mensagem e limites salvos.');
