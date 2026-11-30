@@ -631,7 +631,7 @@ const hojeBR = () => new Date().toLocaleDateString('pt-BR');
 const agoraHM = () => new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 const rotulo = c => S.config?.tipos?.[c] || c;
 
-function toast(txt, erro){ const t=$('#toast'); t.textContent=txt; t.className='on'+(erro?' erro':''); clearTimeout(toast._t); toast._t=setTimeout(()=>t.className='',3200); }
+function toast(txt, erro, ms){ const t=$('#toast'); t.textContent=txt; t.className='on'+(erro?' erro':''); clearTimeout(toast._t); toast._t=setTimeout(()=>t.className='', ms || 3200); }
 
 /* ---------------------------------------------------------------- API */
 async function api(action, dados={}){
@@ -1052,12 +1052,16 @@ $('#btn-registrar').addEventListener('click', e => ocupado(e.currentTarget, asyn
   const j = await api('addRecords', { alunoId:S.alunoAtual.id, tipos:[...S.selecionados], obs:$('#reg-obs').value.trim(),
     tardio, data:$('#reg-data').value, hora:$('#reg-hora').value });
   mesclarRegistros(decodificar(j.registros, j.rc));
-  toast(`${j.registros.length} registro${j.registros.length>1?'s':''} de ${S.alunoAtual.nome.split(' ')[0]} salvo${j.registros.length>1?'s':''} em seu nome.`);
+  const n = j.registros.length, nome = S.alunoAtual.nome.split(' ')[0];
   const atingiu = verificarLimite(S.alunoAtual.id, [...S.selecionados]);
-  S.selecionados = new Set(); $('#reg-obs').value=''; renderTiles(); renderHistAluno(); renderBusca(); atualizarContador();
-  if (atingiu.length) $('#btn-registrar').insertAdjacentHTML('beforebegin',
-    `<p class="aviso erro" id="aviso-lim">Limite atingido em: ${atingiu.map(c => esc(rotulo(c))).join(', ')}. O estudante foi para Pendências.</p>`);
-  else $('#aviso-lim')?.remove();
+  // fecha a janela e deixa a busca pronta para o próximo estudante
+  S.selecionados = new Set(); $('#reg-obs').value = '';
+  $('#dlg-aluno').close();
+  $('#busca').value = ''; renderBusca(); atualizarContador();
+  setTimeout(() => $('#busca').focus(), 50);
+  const msg = `${n} registro${n>1?'s':''} de ${nome} salvo${n>1?'s':''} em seu nome.`;
+  if (atingiu.length) toast(`${msg} Limite atingido em: ${atingiu.map(c => rotulo(c)).join(', ')}. ${nome} foi para Pendências.`, true, 7000);
+  else toast(msg);
 }).then(() => $('#btn-registrar').disabled = !S.selecionados.size));
 function verificarLimite(id, cods){
   return cods.filter(c => S.registros.filter(r => r.alunoId===id && r.codigo===c && r.status==='Pendente').length >= S.config.limites[c]);
