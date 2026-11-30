@@ -353,6 +353,7 @@ tr.excl td{opacity:.6}
     <p class="sub" id="h-sub">Todos os registros do ano letivo.</p>
     <p class="aviso oculto" id="h-janela"></p>
     <div class="filtros">
+      <div class="campo oculto" id="h-ano-box"><label for="h-ano">Ano letivo</label><select id="h-ano"></select></div>
       <div class="campo"><label for="h-busca">Estudante</label><input type="search" id="h-busca" placeholder="Nome"></div>
       <div class="campo"><label for="h-mod">Modalidade</label><select id="h-mod"></select></div>
       <div class="campo"><label for="h-turma">Turma</label><select id="h-turma"></select></div>
@@ -486,6 +487,7 @@ tr.excl td{opacity:.6}
             </ol>
             <p>Depois, importe as novas listas em <b>Estudantes</b>. Nada é perdido: cada ano fica no seu arquivo.</p>
             <div id="ano-arquivos"></div>
+            <label class="chk" style="margin-top:14px;font-weight:400"><input type="checkbox" id="cfg-consulta-anos"> Todos os servidores podem consultar os anos anteriores no Histórico (somente leitura). Desmarcado, só a coordenação consulta.</label>
           </div>
           <div class="painel">
             <h3 style="margin-top:0">Iniciar novo ano letivo</h3>
@@ -672,6 +674,8 @@ function apiTeste(action, d){
   switch (action){
     case 'login': case 'bootstrap': case 'sync':
       return { token:'teste', user:u, config:D.config, estudantes:D.estudantes, registros:regs };
+    case 'consultarArquivo':
+      throw new Error('A consulta de anos anteriores não funciona no modo teste.');
     case 'historicoAluno': case 'consultarRegistros':
       return { registros:regs, completo:true };
     case 'addRecords': {
@@ -960,17 +964,18 @@ function montarFiltros(){
   const tipos = Object.entries(S.config.tipos);
   for (const p of ['p','h']){
     opcoes($(`#${p}-mod`), MODALIDADES, 'Todas');
-    opcoes($(`#${p}-turma`), turmasDe($(`#${p}-mod`).value), 'Todas');
+    opcoes($(`#${p}-turma`), p === 'h' ? turmasHist($('#h-mod').value) : turmasDe($(`#${p}-mod`).value), 'Todas');
     opcoes($(`#${p}-tipo`), tipos, 'Todas');
   }
   opcoes($('#p-turno'), ['Matutino','Vespertino','Noturno','Integral'], 'Todos');
-  opcoes($('#h-serv'), [...new Set(S.registros.flatMap(r => [r.servidor, r.editadoPor, r.notificadoPor, r.excluidoPor]).filter(Boolean))].sort(), 'Todos');
+  opcoes($('#h-serv'), [...new Set(fonteHist().flatMap(r => [r.servidor, r.editadoPor, r.notificadoPor, r.excluidoPor]).filter(Boolean))].sort(), 'Todos');
+  montarSeletorAno();
   const turnos = [...new Set(S.estudantes.map(e => e.turno).filter(Boolean))];
   $('#chips-turno').innerHTML = ['', ...['Matutino','Vespertino','Noturno','Integral'].filter(t => turnos.includes(t))]
     .map(t => `<button class="chip" data-turno="${t}" aria-pressed="${S.turnoFiltro===t}">${t || 'Todos os turnos'}</button>`).join('');
 }
 for (const p of ['p','h']){
-  $(`#${p}-mod`).addEventListener('change', () => { opcoes($(`#${p}-turma`), turmasDe($(`#${p}-mod`).value), 'Todas'); p==='p'?renderPend():renderHist(); });
+  $(`#${p}-mod`).addEventListener('change', () => { opcoes($(`#${p}-turma`), p === 'h' ? turmasHist($('#h-mod').value) : turmasDe($(`#${p}-mod`).value), 'Todas'); p==='p'?renderPend():renderHist(); });
 }
 $('#chips-turno').addEventListener('click', e => {
   const b = e.target.closest('[data-turno]'); if (!b) return;
@@ -1243,10 +1248,43 @@ $('#msg-ok').addEventListener('click', e => {
 });
 
 /* ---------------------------------------------------------------- histórico */
+/* ANOS ANTERIORES: lidos do arquivo do ano só quando escolhidos, guardados apenas enquanto a página está aberta */
+S.histAno = ''; S.arqRegs = {};
+const fonteHist = () => S.histAno ? (S.arqRegs[S.histAno] || []) : S.registros;
+function turmasHist(mod){
+  if (!S.histAno) return turmasDe(mod);
+  return [...new Set(fonteHist().filter(r => !mod || r.modalidade === mod).map(r => r.turma))].filter(Boolean).sort(ordTurma);
+}
+function podeConsultarAnos(){ return !!S.config && (S.config.anosArquivados || []).length > 0 && (S.config.consultaAnos !== false || ehAdmin()); }
+function montarSeletorAno(){
+  const pode = podeConsultarAnos();
+  $('#h-ano-box').classList.toggle('oculto', !pode);
+  if (!pode){ S.histAno = ''; return; }
+  const anos = [...S.config.anosArquivados].map(String).sort().reverse();
+  $('#h-ano').innerHTML = `<option value="">${esc(S.config.ano)} (atual)</option>` + anos.map(a => `<option value="${esc(a)}">${esc(a)} (arquivo)</option>`).join('');
+  $('#h-ano').value = anos.includes(S.histAno) ? S.histAno : '';
+}
+$('#h-ano').addEventListener('change', async () => {
+  const ano = $('#h-ano').value;
+  if (ano && !S.arqRegs[ano]){
+    $('#h-ano').disabled = true; toast(`Buscando o arquivo de ${ano}…`);
+    try {
+      const j = await api('consultarArquivo', { ano });
+      S.arqRegs[ano] = decodificar(j.registros, j.rc).map(normReg);
+      toast(`Ano ${ano} carregado (${S.arqRegs[ano].length} registros).`);
+    } catch (e) { toast(e.message, true); $('#h-ano').value = S.histAno; return; }
+    finally { $('#h-ano').disabled = false; }
+  }
+  S.histAno = ano; S.hLimite = 200;
+  $('#h-turma').value = ''; $('#h-serv').value = '';      // turmas e servidores mudam de um ano para outro
+  opcoes($('#h-turma'), turmasHist($('#h-mod').value), 'Todas');
+  opcoes($('#h-serv'), [...new Set(fonteHist().flatMap(r => [r.servidor, r.editadoPor, r.notificadoPor, r.excluidoPor]).filter(Boolean))].sort(), 'Todos');
+  renderHist();
+});
 function filtrarHist(){
   const q = semAcento($('#h-busca').value).trim(), mod = $('#h-mod').value, turma = $('#h-turma').value, tipo = $('#h-tipo').value,
     st = $('#h-status').value, sv = $('#h-serv').value, de = $('#h-de').value.replace(/-/g,''), ate = $('#h-ate').value.replace(/-/g,'');
-  return S.registros.filter(r => {
+  return fonteHist().filter(r => {
     const d = chaveData(r.data, r.hora).slice(0,8);
     return (!q || semAcento(r.aluno).includes(q)) && (!mod || r.modalidade === mod) && (!turma || r.turma === turma) && (!tipo || r.codigo === tipo)
       && (st === '*' || (!st ? r.status !== 'Excluído' : r.status === st)) && (!sv || [r.servidor, r.editadoPor, r.notificadoPor, r.excluidoPor].includes(sv)) && (!de || d >= de) && (!ate || d <= ate);
@@ -1256,10 +1294,12 @@ function renderHist(){
   if (!S.config) return;
   const lista = ordenar(filtrarHist(), S.ordH, { quando: r => chaveData(r.data, r.hora), ocorrencia: r => rotulo(r.codigo) });
   marcarOrdem('h', S.ordH);
-  $('#h-sub').textContent = `Registros do ano letivo ${S.config.ano}.` + (S.user?.podeEditar ? ' Você pode editar e excluir registros.' : '');
-  $('#h-janela').classList.toggle('oculto', !!S.anoCompleto);
-  if (!S.anoCompleto) $('#h-janela').innerHTML = `Para ficar rápido, aparecem aqui as pendências e os registros desde <b>${esc(S.janelaDesde)}</b>. Filtrar por uma data anterior busca o restante automaticamente. <button type="button" class="link-btn" id="h-ano-inteiro">Carregar o ano inteiro agora</button>`;
-  $('#h-resumo').innerHTML = `<span><b>${lista.length}</b> registro${lista.length!==1?'s':''}</span><span><b>${lista.filter(r=>r.status==='Pendente').length}</b> pendentes</span><span><b>${S.registros.filter(r=>r.status==='Excluído').length}</b> excluídos no ano</span>`;
+  $('#h-sub').innerHTML = S.histAno
+    ? `<b>Consulta do ano letivo ${esc(S.histAno)}</b> (arquivo, somente leitura). Para voltar ao ano atual, escolha ${esc(S.config.ano)} em “Ano letivo”.`
+    : esc(`Registros do ano letivo ${S.config.ano}.` + (S.user?.podeEditar ? ' Você pode editar e excluir registros.' : ''));
+  $('#h-janela').classList.toggle('oculto', !!S.anoCompleto || !!S.histAno);
+  if (!S.anoCompleto && !S.histAno) $('#h-janela').innerHTML = `Para ficar rápido, aparecem aqui as pendências e os registros desde <b>${esc(S.janelaDesde)}</b>. Filtrar por uma data anterior busca o restante automaticamente. <button type="button" class="link-btn" id="h-ano-inteiro">Carregar o ano inteiro agora</button>`;
+  $('#h-resumo').innerHTML = `<span><b>${lista.length}</b> registro${lista.length!==1?'s':''}</span><span><b>${lista.filter(r=>r.status==='Pendente').length}</b> pendentes</span><span><b>${fonteHist().filter(r=>r.status==='Excluído').length}</b> excluídos no ano</span>`;
   const vis = lista.slice(0, S.hLimite);
   $('#h-corpo').innerHTML = vis.length ? vis.map(r => `<tr class="${r.status==='Excluído'?'excl':''}">
     <td style="white-space:nowrap">${esc(r.data)} ${esc(r.hora)}${r.tardio?'<br><span class="etq c">tardio</span>':''}</td>
@@ -1267,7 +1307,7 @@ function renderHist(){
     <td>${esc(r.turma)}</td><td>${icone(r.codigo)} ${esc(rotulo(r.codigo))}</td>
     <td style="min-width:240px">${autoria(r)}</td>
     <td>${etqStatus(r)}</td>
-    <td>${S.user?.podeEditar && r.status!=='Excluído'?`<button class="btn sec peq" data-editar="${esc(r.id)}">Editar</button>`:''}</td></tr>`).join('')
+    <td>${S.user?.podeEditar && !S.histAno && r.status!=='Excluído'?`<button class="btn sec peq" data-editar="${esc(r.id)}">Editar</button>`:''}</td></tr>`).join('')
     : `<tr><td colspan="7" class="vazio">Nenhum registro com estes filtros.</td></tr>`;
   $('#h-mais').classList.toggle('oculto', lista.length <= S.hLimite);
 }
@@ -1275,13 +1315,13 @@ function renderHist(){
 // data anterior à janela: busca o ano inteiro
 $('#h-de').addEventListener('change', () => {
   const de = $('#h-de').value.replace(/-/g,''), janela = chaveData(S.janelaDesde || '', '').slice(0, 8);
-  if (de && !S.anoCompleto && janela && de < janela) carregarAnoInteiro().catch(e => toast(e.message, true));
+  if (de && !S.histAno && !S.anoCompleto && janela && de < janela) carregarAnoInteiro().catch(e => toast(e.message, true));
 });
 $('#h-janela').addEventListener('click', e => { if (e.target.id === 'h-ano-inteiro') ocupado(e.target, carregarAnoInteiro); });
 $('#h-busca').addEventListener('input', () => { S.hLimite = 200; renderHist(); });
 $('#h-mais').addEventListener('click', () => { S.hLimite += 300; renderHist(); });
 $('#h-csv').addEventListener('click', async () => {
-  if (!S.anoCompleto){
+  if (!S.anoCompleto && !S.histAno){
     if (!confirm('O CSV leva o ano inteiro. Buscar todos os registros na planilha agora? Pode levar alguns segundos.')) return;
     try { await carregarAnoInteiro(); } catch (e) { return toast(e.message, true); }
   }
@@ -1289,7 +1329,7 @@ $('#h-csv').addEventListener('click', async () => {
   const linhas = [cols.join(';')].concat(filtrarHist().map(r => cols.map(c => `"${String(c==='ocorrencia'?rotulo(r.codigo):r[c]??'').replace(/"/g,'""')}"`).join(';')));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + linhas.join('\n')], {type:'text/csv;charset=utf-8'}));
-  a.download = `ocorrencias_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+  a.download = S.histAno ? `ocorrencias_ano_${S.histAno}.csv` : `ocorrencias_${new Date().toISOString().slice(0,10)}.csv`; a.click();
 });
 
 /* ---------------------------------------------------------------- configurações */
@@ -1305,6 +1345,7 @@ async function carregarAdmin(){
   S.admin = j; if (!S.config) S.config = j.config;
   $('#cfg-area').classList.remove('oculto');
   renderServidores(); preencherMensagem(); renderEstAdmin(); renderArquivos();
+  $('#cfg-consulta-anos').checked = S.admin.config.consultaAnos !== false;
   $('#ano-atual').textContent = j.config.ano; $('#ano-novo').value = (parseInt(j.config.ano,10) || new Date().getFullYear()) + 1;
 }
 $$('.subabas button').forEach(b => b.addEventListener('click', () => {
@@ -1486,6 +1527,15 @@ $('#e-importar').addEventListener('click', e => ocupado(e.currentTarget, async (
 }));
 
 /* ano letivo */
+$('#cfg-consulta-anos').addEventListener('change', async e => {
+  const valor = e.target.checked; e.target.disabled = true;
+  try {
+    const j = await api('adminSaveConfig', { config:{ consultaAnos:valor } });
+    aplicarConfigNova(j.config);
+    toast(valor ? 'Todos os servidores podem consultar os anos anteriores.' : 'Só a coordenação consulta os anos anteriores.');
+  } catch (err) { e.target.checked = !valor; toast(err.message, true); }
+  finally { e.target.disabled = false; }
+});
 function renderArquivos(){
   const l = (S.admin?.arquivos || []).slice().reverse();
   $('#ano-arquivos').innerHTML = l.length ? '<h4 style="margin:14px 0 6px">Anos arquivados</h4><ul style="padding-left:20px;margin:0">' +
