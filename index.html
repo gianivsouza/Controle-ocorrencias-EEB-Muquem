@@ -351,6 +351,7 @@ tr.excl td{opacity:.6}
   <section id="aba-historico" class="oculto">
     <h2>Histórico de registros</h2>
     <p class="sub" id="h-sub">Todos os registros do ano letivo.</p>
+    <p class="aviso oculto" id="h-janela"></p>
     <div class="filtros">
       <div class="campo"><label for="h-busca">Estudante</label><input type="search" id="h-busca" placeholder="Nome"></div>
       <div class="campo"><label for="h-mod">Modalidade</label><select id="h-mod"></select></div>
@@ -479,11 +480,12 @@ tr.excl td{opacity:.6}
             <h3 style="margin-top:0">Ano letivo atual: <span id="ano-atual"></span></h3>
             <p>Ao iniciar um novo ano, o sistema:</p>
             <ol style="padding-left:20px">
-              <li>Copia a aba Registros para uma aba de arquivo (ex.: “Registros 2026”) e esvazia a atual.</li>
-              <li>Copia a aba Estudantes para “Estudantes 2026”.</li>
+              <li>Cria um <b>arquivo separado</b> no Drive (ex.: “Controle de Ocorrências EEB Muquém — Arquivo 2026”), na mesma pasta da planilha, com os Registros, os Estudantes e o Log do ano.</li>
+              <li>Esvazia os Registros e o Log da planilha principal, que começa o ano leve.</li>
               <li>Esvazia a lista de estudantes, ou mantém os ativos para você ajustar as turmas.</li>
             </ol>
-            <p>Depois, importe as novas listas em <b>Estudantes</b>. Nada é apagado: o ano anterior fica guardado na própria planilha.</p>
+            <p>Depois, importe as novas listas em <b>Estudantes</b>. Nada é perdido: cada ano fica no seu arquivo.</p>
+            <div id="ano-arquivos"></div>
           </div>
           <div class="painel">
             <h3 style="margin-top:0">Iniciar novo ano letivo</h3>
@@ -532,7 +534,7 @@ tr.excl td{opacity:.6}
       <div class="campo" style="margin:0"><label for="reg-hora">Hora</label><input type="time" id="reg-hora"></div>
     </div>
     <button class="btn" id="btn-registrar" style="width:100%;min-height:54px;font-size:1.05rem">Escolha ao menos uma ocorrência</button>
-    <h4 class="sec-titulo">Registros deste estudante no ano (com quem registrou, editou, comunicou ou excluiu)</h4>
+    <h4 class="sec-titulo">Registros deste estudante no ano (com quem registrou, editou, comunicou ou excluiu) <span id="hist-carregando" class="oculto" style="font-weight:400;font-size:.85rem">· buscando o histórico completo…</span></h4>
     <ul class="hist" id="aluno-hist"></ul>
   </div>
 </dialog>
@@ -668,8 +670,10 @@ function apiTeste(action, d){
   if (action === 'markNotified' && u.podeComunicar === false)
     throw new Error('Seu usuário não tem permissão para gerar mensagens e marcar como comunicado.');
   switch (action){
-    case 'login': case 'bootstrap':
+    case 'login': case 'bootstrap': case 'sync':
       return { token:'teste', user:u, config:D.config, estudantes:D.estudantes, registros:regs };
+    case 'historicoAluno': case 'consultarRegistros':
+      return { registros:regs, completo:true };
     case 'addRecords': {
       const e = D.estudantes.find(x => x.id === d.alunoId); if (!e) throw new Error('Estudante não encontrado.');
       if (!(d.tipos||[]).length) throw new Error('Escolha ao menos uma ocorrência.');
@@ -884,17 +888,62 @@ function sair(silencioso){
   aplicarEstadoLogin(); passoLogin('form-email'); renderSalvos(); irPara('entrar'); if(!silencioso) toast('Você saiu.');
 }
 $('#btn-sair').addEventListener('click', () => MODO_TESTE ? sairModoTeste() : sair());
-$('#btn-atualizar').addEventListener('click', e => ocupado(e.currentTarget, async () => { await carregar(); toast('Dados atualizados.'); }));
+$('#btn-atualizar').addEventListener('click', e => ocupado(e.currentTarget, async () => { await sincronizar(); toast('Dados atualizados.'); }));
 
 /* ---------------------------------------------------------------- carga de dados */
-async function carregar(){
-  const j = await api('bootstrap');
-  S.user = j.user; S.config = j.config; S.estudantes = j.estudantes; S.registros = j.registros;
-  S.estById = Object.fromEntries(S.estudantes.map(e => [e.id, e]));
+/* Dados chegam em formato compacto (lista de valores + nomes dos campos) ou como objetos (modo teste e respostas de gravação). */
+function decodificar(lista, campos){
+  return (lista || []).map(r => Array.isArray(r) ? Object.fromEntries(campos.map((c, i) => [c, r[i]])) : r);
+}
+function normReg(r){ r.tardio = r.tardio === true || r.tardio === 1 || r.tardio === '1'; r.status = r.status || 'Pendente'; return r; }
+function mesclarRegistros(novos){
+  if (!novos.length) return;
+  const m = new Map(S.registros.map(r => [r.id, r]));
+  novos.forEach(r => m.set(r.id, normReg(r)));
+  S.registros = [...m.values()];
+}
+function aplicarBase(j){
+  if (j.user) S.user = j.user;
+  if (j.config) S.config = j.config;
+  if (j.estudantes){ S.estudantes = decodificar(j.estudantes, j.ec); S.estById = Object.fromEntries(S.estudantes.map(e => [e.id, e])); }
+}
+function renderDados(){
   $('#subtitulo').textContent = `${S.config.escola || 'EEB de Muquém'} — ano letivo ${S.config.ano || ''}`;
   aplicarEstadoLogin(); montarFiltros(); renderBusca(); atualizarContador();
   if (!$('#aba-pendencias').classList.contains('oculto')) renderPend();
   if (!$('#aba-historico').classList.contains('oculto')) renderHist();
+}
+/** Entrada: pendências + últimos 30 dias (não o ano inteiro). */
+async function carregar(){
+  const j = await api('bootstrap');
+  aplicarBase(j);
+  S.registros = decodificar(j.registros, j.rc).map(normReg);
+  S.sync = { agora:j.agora, base:j.base };
+  S.janelaDesde = j.janelaDesde || ''; S.janelaDias = j.janelaDias || 30;
+  S.anoCompleto = !j.janelaDesde;            // modo teste devolve tudo
+  renderDados();
+}
+/** Atualização: pergunta só o que mudou desde a última vez. */
+async function sincronizar(){
+  if (!S.sync) return carregar();
+  const anoAntes = S.config?.ano;
+  const j = await api('sync', { desde:S.sync.agora, base:S.sync.base });
+  aplicarBase(j);
+  if (S.config.ano !== anoAntes) return carregar();          // virou o ano letivo: recomeça
+  mesclarRegistros(decodificar(j.registros, j.rc));
+  S.sync = { agora:j.agora, base:j.base };
+  if (j.registros?.length || j.config || j.estudantes) renderDados(); else aplicarEstadoLogin();
+}
+/** Ano inteiro: só sob demanda (Histórico com datas antigas, ou CSV). */
+function carregarAnoInteiro(){
+  if (S.anoCompleto) return Promise.resolve();
+  if (S.buscandoAno) return S.buscandoAno;          // já está buscando: não pede de novo
+  toast('Buscando o ano inteiro na planilha…');
+  S.buscandoAno = api('consultarRegistros').then(j => {
+    mesclarRegistros(decodificar(j.registros, j.rc));
+    S.anoCompleto = true; renderDados(); toast('Ano inteiro carregado.');
+  }).finally(() => { S.buscandoAno = null; });
+  return S.buscandoAno;
 }
 function turmasDe(mod){
   const set = new Set(S.estudantes.filter(e => !mod || e.modalidade === mod).map(e => e.turma));
@@ -929,7 +978,7 @@ $('#chips-turno').addEventListener('click', e => {
 });
 
 /* ---------------------------------------------------------------- registrar: busca */
-function contagemAluno(id){ return S.registros.filter(r => r.alunoId === id && r.status !== 'Excluído').length; }
+function contagemAluno(id){ return S.registros.filter(r => r.alunoId === id && r.status === 'Pendente').length; }
 function realce(nome, termos){
   const base = semAcento(nome), m = new Array(nome.length).fill(false);
   if (base.length === nome.length) termos.forEach(t => { let i = base.indexOf(t); while (t && i >= 0){ for (let k=i;k<i+t.length;k++) m[k]=true; i = base.indexOf(t, i+t.length); } });
@@ -951,7 +1000,7 @@ function renderBusca(){
     const n = contagemAluno(e.id);
     return `<button class="aluno" data-id="${esc(e.id)}"><span class="nome">${realce(e.nome, termos)}</span>
       <span class="meta">Turma ${esc(e.turma)} · ${esc(e.turno)} · ${esc(e.modalidade)}</span>
-      <span class="qtd">${n ? `<span class="etq v">${n} registro${n>1?'s':''}</span>` : ''}</span></button>`;
+      <span class="qtd">${n ? `<span class="etq v">${n} pendente${n>1?'s':''}</span>` : ''}</span></button>`;
   }).join('') + (total > 40 ? `<p class="vazio">Mostrando 40 de ${total}. Digite mais do nome para refinar.</p>` : '');
 }
 $('#busca').addEventListener('input', renderBusca);
@@ -969,7 +1018,7 @@ function abrirAluno(id){
   const h = new Date(), p2 = n => String(n).padStart(2,'0');
   $('#reg-data').value = `${h.getFullYear()}-${p2(h.getMonth()+1)}-${p2(h.getDate())}`;
   $('#reg-hora').value = agoraHM();
-  renderTiles(); renderHistAluno();
+  renderTiles(); renderHistAluno(); buscarHistoricoAluno(e.id);
   const tick = () => $('#relogio-txt').textContent = `${hojeBR()} às ${agoraHM()}`; tick();
   clearInterval(relogioT); relogioT = setInterval(tick, 15000);
   $('#dlg-aluno').showModal();
@@ -997,7 +1046,7 @@ $('#btn-registrar').addEventListener('click', e => ocupado(e.currentTarget, asyn
   if (tardio && (!$('#reg-data').value || !$('#reg-hora').value)) throw new Error('Informe a data e a hora do registro tardio.');
   const j = await api('addRecords', { alunoId:S.alunoAtual.id, tipos:[...S.selecionados], obs:$('#reg-obs').value.trim(),
     tardio, data:$('#reg-data').value, hora:$('#reg-hora').value });
-  S.registros.push(...j.registros);
+  mesclarRegistros(decodificar(j.registros, j.rc));
   toast(`${j.registros.length} registro${j.registros.length>1?'s':''} de ${S.alunoAtual.nome.split(' ')[0]} salvo${j.registros.length>1?'s':''} em seu nome.`);
   const atingiu = verificarLimite(S.alunoAtual.id, [...S.selecionados]);
   S.selecionados = new Set(); $('#reg-obs').value=''; renderTiles(); renderHistAluno(); renderBusca(); atualizarContador();
@@ -1026,6 +1075,16 @@ function linhaHist(r){
     <div class="linha-btns" style="flex-wrap:nowrap">${etqStatus(r)}
     ${pode?`<button class="btn sec peq" data-editar="${esc(r.id)}">Editar</button>`:''}</div></li>`;
 }
+async function buscarHistoricoAluno(id){
+  if (S.anoCompleto) return;
+  $('#hist-carregando')?.classList.remove('oculto');
+  try {
+    const j = await api('historicoAluno', { alunoId:id });
+    mesclarRegistros(decodificar(j.registros, j.rc));
+    if (S.alunoAtual?.id === id && $('#dlg-aluno').open) renderHistAluno();
+  } catch (e) { /* fica com o que já está no aparelho */ }
+  finally { $('#hist-carregando')?.classList.add('oculto'); }
+}
 function renderHistAluno(){
   const regs = S.registros.filter(r => r.alunoId === S.alunoAtual.id).sort((a,b) => chaveData(b.data,b.hora).localeCompare(chaveData(a.data,a.hora)));
   $('#aluno-hist').innerHTML = regs.length ? regs.map(r => linhaHist(r)).join('') : '<li class="q">Nenhum registro neste ano letivo.</li>';
@@ -1051,7 +1110,7 @@ function aposMudanca(){
 }
 $('#ed-salvar').addEventListener('click', e => ocupado(e.currentTarget, async () => {
   const j = await api('editRecord', { id:S.editando.id, codigo:$('#ed-tipo').value, data:$('#ed-data').value, hora:$('#ed-hora').value, obs:$('#ed-obs').value });
-  const i = S.registros.findIndex(x => x.id === S.editando.id); S.registros[i] = j.registro;
+  mesclarRegistros([j.registro]);
   $('#dlg-editar').close(); toast('Registro alterado.'); aposMudanca();
 }));
 $('#ed-excluir').addEventListener('click', e => {
@@ -1060,7 +1119,7 @@ $('#ed-excluir').addEventListener('click', e => {
   if (!motivo.trim()) return toast('Informe o motivo da exclusão.', true);
   ocupado(e.currentTarget, async () => {
     const j = await api('deleteRecord', { id:S.editando.id, motivo });
-    const i = S.registros.findIndex(x => x.id === S.editando.id); S.registros[i] = j.registro;
+    mesclarRegistros([j.registro]);
     $('#dlg-editar').close(); toast('Registro excluído.'); aposMudanca();
   });
 });
@@ -1197,7 +1256,9 @@ function renderHist(){
   if (!S.config) return;
   const lista = ordenar(filtrarHist(), S.ordH, { quando: r => chaveData(r.data, r.hora), ocorrencia: r => rotulo(r.codigo) });
   marcarOrdem('h', S.ordH);
-  $('#h-sub').textContent = `Todos os registros do ano letivo ${S.config.ano}.` + (S.user?.podeEditar ? ' Você pode editar e excluir registros.' : '');
+  $('#h-sub').textContent = `Registros do ano letivo ${S.config.ano}.` + (S.user?.podeEditar ? ' Você pode editar e excluir registros.' : '');
+  $('#h-janela').classList.toggle('oculto', !!S.anoCompleto);
+  if (!S.anoCompleto) $('#h-janela').innerHTML = `Para ficar rápido, aparecem aqui as pendências e os registros desde <b>${esc(S.janelaDesde)}</b>. Filtrar por uma data anterior busca o restante automaticamente. <button type="button" class="link-btn" id="h-ano-inteiro">Carregar o ano inteiro agora</button>`;
   $('#h-resumo').innerHTML = `<span><b>${lista.length}</b> registro${lista.length!==1?'s':''}</span><span><b>${lista.filter(r=>r.status==='Pendente').length}</b> pendentes</span><span><b>${S.registros.filter(r=>r.status==='Excluído').length}</b> excluídos no ano</span>`;
   const vis = lista.slice(0, S.hLimite);
   $('#h-corpo').innerHTML = vis.length ? vis.map(r => `<tr class="${r.status==='Excluído'?'excl':''}">
@@ -1211,9 +1272,19 @@ function renderHist(){
   $('#h-mais').classList.toggle('oculto', lista.length <= S.hLimite);
 }
 ['#h-turma','#h-tipo','#h-status','#h-serv','#h-de','#h-ate'].forEach(s => $(s).addEventListener('change', () => { S.hLimite = 200; renderHist(); }));
+// data anterior à janela: busca o ano inteiro
+$('#h-de').addEventListener('change', () => {
+  const de = $('#h-de').value.replace(/-/g,''), janela = chaveData(S.janelaDesde || '', '').slice(0, 8);
+  if (de && !S.anoCompleto && janela && de < janela) carregarAnoInteiro().catch(e => toast(e.message, true));
+});
+$('#h-janela').addEventListener('click', e => { if (e.target.id === 'h-ano-inteiro') ocupado(e.target, carregarAnoInteiro); });
 $('#h-busca').addEventListener('input', () => { S.hLimite = 200; renderHist(); });
 $('#h-mais').addEventListener('click', () => { S.hLimite += 300; renderHist(); });
-$('#h-csv').addEventListener('click', () => {
+$('#h-csv').addEventListener('click', async () => {
+  if (!S.anoCompleto){
+    if (!confirm('O CSV leva o ano inteiro. Buscar todos os registros na planilha agora? Pode levar alguns segundos.')) return;
+    try { await carregarAnoInteiro(); } catch (e) { return toast(e.message, true); }
+  }
   const cols = ['data','hora','aluno','turma','turno','modalidade','ocorrencia','obs','tardio','servidor','registradoEm','status','editadoPor','editadoEm','notificadoPor','notificadoEm','excluidoPor','excluidoEm','motivoExclusao'];
   const linhas = [cols.join(';')].concat(filtrarHist().map(r => cols.map(c => `"${String(c==='ocorrencia'?rotulo(r.codigo):r[c]??'').replace(/"/g,'""')}"`).join(';')));
   const a = document.createElement('a');
@@ -1233,7 +1304,7 @@ async function carregarAdmin(){
   const j = await api('adminGet');
   S.admin = j; if (!S.config) S.config = j.config;
   $('#cfg-area').classList.remove('oculto');
-  renderServidores(); preencherMensagem(); renderEstAdmin();
+  renderServidores(); preencherMensagem(); renderEstAdmin(); renderArquivos();
   $('#ano-atual').textContent = j.config.ano; $('#ano-novo').value = (parseInt(j.config.ano,10) || new Date().getFullYear()) + 1;
 }
 $$('.subabas button').forEach(b => b.addEventListener('click', () => {
@@ -1415,14 +1486,20 @@ $('#e-importar').addEventListener('click', e => ocupado(e.currentTarget, async (
 }));
 
 /* ano letivo */
+function renderArquivos(){
+  const l = (S.admin?.arquivos || []).slice().reverse();
+  $('#ano-arquivos').innerHTML = l.length ? '<h4 style="margin:14px 0 6px">Anos arquivados</h4><ul style="padding-left:20px;margin:0">' +
+    l.map(a => `<li><a href="${esc(a.url)}" target="_blank" rel="noopener">Ano ${esc(a.ano)}</a> <span style="color:var(--suave);font-size:.85rem">(arquivado em ${esc(a.em || '')})</span></li>`).join('') + '</ul>' : '';
+}
 $('#ano-iniciar').addEventListener('click', e => {
   const ano = $('#ano-novo').value.trim();
   if ($('#ano-conf').value.trim() !== ano) return toast('Digite o novo ano igual nos dois campos para confirmar.', true);
-  if (!confirm(`Iniciar o ano letivo ${ano}? Os registros atuais serão arquivados numa aba separada da planilha.`)) return;
+  if (!confirm(`Iniciar o ano letivo ${ano}? Os registros atuais vão para um arquivo separado no Drive e a planilha principal começa vazia.`)) return;
   ocupado(e.currentTarget, async () => {
     const j = await api('adminNewYear', { ano, manterEstudantes:$('#ano-manter').checked });
     S.admin.estudantes = j.estudantes; S.admin.config = j.config; $('#ano-atual').textContent = j.config.ano; $('#ano-conf').value = '';
-    renderEstAdmin(); toast(`Ano ${ano} iniciado. Arquivado em: ${j.arquivos.join(', ')}.`); if (S.user) await carregar();
+    S.admin.arquivos = j.arquivos; renderArquivos();
+    renderEstAdmin(); toast(`Ano ${ano} iniciado. O ano ${j.arquivo.ano} foi arquivado no Drive.`); if (S.user) await carregar();
   });
 });
 
@@ -1436,7 +1513,7 @@ $('#ano-iniciar').addEventListener('click', e => {
     montarSeletorTeste();
     S.token = 'teste';
     await carregar(); irPara('registrar');
-    setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) carregar().catch(()=>{}); }, 180000);
+    setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) sincronizar().catch(()=>{}); }, 180000);
     return;
   }
   S.querTeste = /[?&]teste\b/.test(location.search);
@@ -1446,7 +1523,9 @@ $('#ano-iniciar').addEventListener('click', e => {
   $('#resultados').innerHTML = '<div class="carregando"><span class="giro"></span> Carregando estudantes…</div>';
   irPara('registrar');
   try { await carregar(); checarPedidoTeste(); } catch(e){ toast(e.message, true); if (!S.user) sair(true); }
-  setInterval(() => { if (S.user && document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) carregar().catch(()=>{}); }, 180000);
+  // a cada 3 min (com uma variação, para os aparelhos não perguntarem todos ao mesmo tempo); e ao voltar para a aba
+  setInterval(() => { if (S.user && document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) sincronizar().catch(()=>{}); }, 150000 + Math.floor(Math.random() * 60000));
+  document.addEventListener('visibilitychange', () => { if (S.user && document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) sincronizar().catch(()=>{}); });
 })();
 </script>
 </body>
